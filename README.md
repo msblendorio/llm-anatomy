@@ -77,3 +77,7 @@ Comincia dalla scheda **Architettura**, poi segui il percorso di un token nel me
 ```
 
 Le spiegazioni descrivono la tecnica indicata dai file del modello. Quando un passaggio è dedotto o un pezzo non viene riconosciuto, l'app lo segnala.
+
+## Licenza
+
+[MIT](LICENSE). I modelli scaricati con Ollama hanno ciascuno la propria licenza.
