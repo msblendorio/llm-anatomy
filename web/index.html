@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>LLM Gym</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/stile.css">
+</head>
+<body>
+<header class="barra-stato">
+  <div class="mod"><span class="et">Modello</span><select id="modello" aria-label="Modello"></select><span id="scheda"></span></div>
+  <div class="mis" title="RAM occupata dal modello in questo momento"><span class="et">RAM del modello</span><b id="r-ram">–</b><span id="r-ram2"></span></div>
+  <canvas id="r-graf" width="240" height="68" role="img" aria-label="RAM del modello negli ultimi due minuti"></canvas>
+  <div class="mis"><span class="et">RAM del computer</span><b id="r-sis">–</b><span class="met"><i id="r-sisb"></i></span></div>
+  <div class="mis" title="Spazio occupato dal file dei pesi"><span class="et">Disco</span><b id="r-disco">–</b><span id="r-disco2"></span></div>
+  <div class="mis"><span class="et">Velocità</span><b id="r-vel">–</b><span id="stato"></span></div>
+</header>
+<section class="ingresso">
+  <div class="campo">
+    <div class="testa"><label for="domanda" id="et-domanda">Domanda</label>
+      <select id="modo" aria-label="Formato dell'input">
+        <option value="diretta">Chat, risposta diretta</option>
+        <option value="ragiona">Chat, con ragionamento</option>
+        <option value="libero">Completamento libero</option>
+      </select></div>
+    <textarea id="domanda" rows="3"></textarea>
+    <span class="nota" id="nota-modo"></span>
+  </div>
+  <div class="campo">
+    <div class="testa"><label for="risposta" id="et-risposta">Risposta fin qui</label><button class="link" id="pulisci-r">Svuota</button></div>
+    <textarea id="risposta" rows="3"></textarea>
+    <div class="riga"><button class="primo" id="uno">Estrai un token</button><button id="corri">Continua</button><button id="annulla">Togli l'ultimo</button></div>
+  </div>
+  <details id="ingresso"><summary>Che cosa legge davvero il modello: <span id="n-token">0</span> token</summary><div id="token" class="gettoni"></div></details>
+</section>
+<main>
+  <nav id="schede" role="tablist" aria-orientation="vertical"></nav>
+  <div class="lavoro">
+    <div id="avviso" class="avviso" role="alert" hidden></div>
+    <div id="spenti-barra" class="avviso" hidden></div>
+    <div id="vista"></div>
+  </div>
+</main>
+<div id="pop" class="pop" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

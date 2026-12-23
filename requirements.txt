@@ -1,0 +1,4 @@
+numpy>=1.26
+gguf>=0.10
+regex
+psutil

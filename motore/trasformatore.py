@@ -1,0 +1,235 @@
+"""Un transformer scritto per essere letto: solo NumPy, nessuna scatola nera.
+
+T = token nel contesto, d = larghezza del modello, H = numero di head, hd = larghezza di una head.
+Architetture: llama (Llama, Mistral, SmolLM), qwen2, qwen3, gemma3.
+"""
+from __future__ import annotations
+
+import os
+import re
+
+import numpy as np
+
+from .pesi import GGUF
+
+SUPPORTATE = ("llama", "qwen2", "qwen3", "gemma3")
+# Su Apple Silicon il BLAS segnala falsi "divide by zero" nei prodotti di matrici.
+np.seterr(all="ignore")
+
+
+def softmax(x):
+    e = np.exp(x - x.max(-1, keepdims=True))
+    return e / e.sum(-1, keepdims=True)
+
+
+def silu(x):
+    return x / (1 + np.exp(-x))
+
+
+def gelu(x):
+    return 0.5 * x * (1 + np.tanh(0.7978845608 * (x + 0.044715 * x ** 3)))
+
+
+def compatibile(meta: dict) -> str | None:
+    """None se il motore sa aprire il modello, altrimenti il motivo."""
+    a = meta.get("general.architecture", "?")
+    if a not in SUPPORTATE:
+        return f"architettura '{a}' non supportata dal motore a raggi X"
+    if meta.get(f"{a}.expert_count"):
+        return "modello a esperti (MoE), non supportato dal motore a raggi X"
+    if (r := meta.get(f"{a}.rope.scaling.type", "none")) not in ("none", "linear"):
+        return f"posizioni di tipo '{r}', non supportate dal motore a raggi X"
+    return None
+
+
+NOTI = re.compile(r"^(v|mm)\.|^(token_embd|output|output_norm|rope_freqs)\.|^blk\.\d+\.(attn_(norm|q|k|v|output|q_norm|k_norm)"
+                  r"|ffn_(norm|gate|up|down)|post_attention_norm|post_ffw_norm|ffn_post_norm)\.(weight|bias)$")
+
+
+class Modello:
+    def __init__(self, g: GGUF):
+        if motivo := compatibile(g.meta):
+            raise ValueError(motivo)
+        # un pezzo ignorato in silenzio darebbe conti sbagliati che sembrano giusti
+        if strani := sorted({re.sub(r"\d+", "N", n) for n in g.tensori if not NOTI.search(n)}):
+            raise ValueError("Il motore a raggi X non conosce questi pezzi del modello: " + ", ".join(strani[:5]))
+        self.g = g
+        a = self.arch = g.meta["general.architecture"]
+        m = lambda k, base=None: g.meta.get(f"{a}.{k}", base)
+        self.L = m("block_count")
+        self.d = m("embedding_length")
+        self.H = m("attention.head_count")
+        self.Hkv = m("attention.head_count_kv") or self.H
+        self.hd = m("attention.key_length") or (256 if a == "gemma3" else self.d // self.H)
+        self.eps = m("attention.layer_norm_rms_epsilon", 1e-6)
+        self.ctx = m("context_length", 0)
+        self.gemma = a == "gemma3"
+        # float() conta: uno scalare np.float64 porterebbe tutti i conti in doppia precisione
+        self.scala = float(1 / np.sqrt(self.d // self.H if self.gemma and self.L == 62 else self.hd))
+        self.base = m("rope.freq_base") or m("rope.global.freq_base") or (1e6 if self.gemma else 1e4)
+        self.base_locale = m("rope.local.freq_base") or m("rope.freq_base_swa") or 1e4
+        self.finestra = m("attention.sliding_window") if self.gemma else None
+        self.rope_div = m("rope.scaling.factor") if m("rope.scaling.type", "linear") == "linear" else None
+        if self.gemma and self.rope_div is None and self.L >= 34:
+            self.rope_div = 8.0
+        self._w = {}
+        self.tieni = os.environ.get("LLM_GYM_CACHE", "1") != "0"
+        self.V, _ = g.tensori["token_embd.weight"][0]
+        self.legato = "output.weight" not in g.tensori  # stessa matrice in ingresso e in uscita
+        self.d_ff = g.tensori["blk.0.ffn_gate.weight"][0][0]
+        self.n_par = sum(int(np.prod(t[0])) for n, t in g.tensori.items() if not n.startswith(("v.", "mm.")))
+
+    def parti(self):
+        """Quanti parametri ha ogni parte dell'architettura."""
+        p = dict.fromkeys(("embedding", "attention", "mlp", "norm", "uscita"), 0)
+        for n, t in self.g.tensori.items():
+            k = ("norm" if "norm" in n else "embedding" if n.startswith("token_embd") else "uscita" if n.startswith("output.")
+                 else "attention" if ".attn_" in n else "mlp" if ".ffn_" in n else None)
+            if k and not n.startswith(("v.", "mm.")):
+                p[k] += int(np.prod(t[0]))
+        return p
+
+    # --- pesi ---------------------------------------------------------------
+
+    def w(self, nome):
+        """Un tensore in float32, dequantizzato la prima volta e poi tenuto in RAM."""
+        if nome in self._w:
+            return self._w[nome]
+        t = self.g.tensore(nome)
+        if self.tieni or not nome.startswith("blk."):
+            self._w[nome] = t
+        return t
+
+    def ha(self, nome):
+        return nome in self.g.tensori
+
+    def primo(self, *nomi):
+        return next((n for n in nomi if self.ha(n)), None)
+
+    @property
+    def U(self):
+        """Unembedding: una riga per ogni token del vocabolario."""
+        return self.w("token_embd.weight" if self.legato else "output.weight")
+
+    # --- pezzi --------------------------------------------------------------
+
+    def norma(self, x, nome):
+        """RMSNorm: riporta ogni vettore a lunghezza standard, poi scala ogni dimensione."""
+        return x / np.sqrt((x * x).mean(-1, keepdims=True) + self.eps) * self.w(nome)
+
+    def globale(self, l):
+        """Gemma alterna 5 layer a finestra corta e 1 che vede tutto il contesto."""
+        return not self.gemma or (l + 1) % 6 == 0
+
+    def rope(self, x, pos, l):
+        """Codifica la posizione ruotando coppie di dimensioni di x [H, T, hd].
+
+        Ogni coppia gira a una velocita' diversa. Il prodotto q.k fra due vettori ruotati
+        dipende dalla distanza fra i due token, non dalla posizione assoluta.
+        """
+        meta = self.hd // 2
+        base = self.base if self.globale(l) else self.base_locale
+        freq = base ** (-np.arange(meta, dtype=np.float64) / meta)
+        if self.ha("rope_freqs.weight"):
+            freq = freq / self.w("rope_freqs.weight")
+        elif self.rope_div and self.globale(l):
+            freq = freq / self.rope_div
+        ang = np.outer(pos, freq)
+        c, s = np.cos(ang).astype(np.float32), np.sin(ang).astype(np.float32)
+        if self.arch == "llama":  # coppie vicine: (0,1), (2,3)...
+            a, b = x[..., 0::2], x[..., 1::2]
+            return np.stack([a * c - b * s, a * s + b * c], -1).reshape(x.shape)
+        a, b = x[..., :meta], x[..., meta:]  # coppie lontane: (0, hd/2), (1, hd/2+1)...
+        return np.concatenate([a * c - b * s, a * s + b * c], -1)
+
+    def _lin(self, x, nome):
+        y = x @ self.w(nome + ".weight").T
+        return y + self.w(nome + ".bias") if self.ha(nome + ".bias") else y
+
+    # --- un layer -----------------------------------------------------------
+
+    def layer(self, l, x, kv=None, spenti=frozenset(), traccia=None):
+        """x [T, d] entra, x [T, d] esce. kv = [K, V] dei token gia' visti (cache)."""
+        b, T = f"blk.{l}.", len(x)
+        teste = lambda y, n: y.reshape(T, n, self.hd).transpose(1, 0, 2)  # -> [head, T, hd]
+
+        # 1. ATTENTION: i token si scambiano informazioni
+        h = self.norma(x, b + "attn_norm.weight")
+        q = teste(self._lin(h, b + "attn_q"), self.H)    # che cosa cerco
+        k = teste(self._lin(h, b + "attn_k"), self.Hkv)  # che cosa offro come etichetta
+        v = teste(self._lin(h, b + "attn_v"), self.Hkv)  # che cosa consegno se vengo scelto
+        if self.ha(b + "attn_q_norm.weight"):
+            q, k = self.norma(q, b + "attn_q_norm.weight"), self.norma(k, b + "attn_k_norm.weight")
+
+        prima = kv[0].shape[1] if kv else 0
+        pos = np.arange(prima, prima + T)
+        q_r, k_r = self.rope(q, pos, l), self.rope(k, pos, l)
+        if kv is not None:
+            if kv:
+                k_r, v = np.concatenate([kv[0], k_r], 1), np.concatenate([kv[1], v], 1)
+            kv[:] = [k_r, v]
+
+        gruppo = self.H // self.Hkv  # piu' Q condividono la stessa K,V (grouped-query attention)
+        kk, vv = np.repeat(k_r, gruppo, 0), np.repeat(v, gruppo, 0)
+        punteggi = q_r @ kk.transpose(0, 2, 1) * self.scala       # [H, T, T_tot]
+        colonne = np.arange(prima + T)
+        vietati = colonne[None] > pos[:, None]                    # maschera causale: niente futuro
+        if not self.globale(l) and self.finestra:
+            vietati |= pos[:, None] - colonne[None] >= self.finestra
+        pesi = softmax(np.where(vietati, -np.inf, punteggi))      # ogni riga somma a 1
+        z = pesi @ vv                                             # media dei V, pesata
+        for i in range(self.H):
+            if f"{l}.h{i}" in spenti:
+                z[i] = 0
+        attn = z.transpose(1, 0, 2).reshape(T, -1) @ self.w(b + "attn_output.weight").T
+        post = self.primo(b + "post_attention_norm.weight") if self.gemma else None
+        if post:
+            attn = self.norma(attn, post)
+        if f"{l}.attn" in spenti:
+            attn = np.zeros_like(attn)
+        meta = x + attn                                           # somma sul residuo
+
+        # 2. MLP: ogni token elabora per conto suo quello che ha raccolto
+        h2 = self.norma(meta, b + "ffn_norm.weight")
+        attiva = gelu if self.gemma else silu
+        neuroni = attiva(self._lin(h2, b + "ffn_gate")) * self._lin(h2, b + "ffn_up")
+        mlp = self._lin(neuroni, b + "ffn_down")
+        post2 = self.primo(b + "post_ffw_norm.weight", b + "ffn_post_norm.weight") if self.gemma else None
+        if post2:
+            mlp = self.norma(mlp, post2)
+        if f"{l}.mlp" in spenti:
+            mlp = np.zeros_like(mlp)
+        fuori = meta + mlp
+
+        if traccia is not None:
+            traccia.update(x=x, h=h, q=q, k=k, q_r=q_r, k_r=kk, v=vv, punteggi=punteggi, pesi=pesi, z=z,
+                           attn=attn, meta=meta, h2=h2, neuroni=neuroni, mlp=mlp, fuori=fuori,
+                           post=post, post2=post2)
+        return fuori
+
+    # --- il giro completo ---------------------------------------------------
+
+    def embedding(self, ids):
+        x = self.w("token_embd.weight")[np.asarray(ids)]
+        return x * np.float32(np.sqrt(self.d)) if self.gemma else x
+
+    def logit(self, x):
+        """Confronta il vettore finale con la riga di ogni token: un punteggio per token."""
+        return self.norma(x, "output_norm.weight") @ self.U.T
+
+    def avanti(self, ids, cache=None, spenti=frozenset(), residui=None, misure=None):
+        """ids -> logit dell'ultimo token. Questo ciclo e' tutto il modello."""
+        x = self.embedding(ids)
+        if residui is not None:
+            residui.append(x)
+        for l in range(self.L):
+            tr = {} if misure is not None else None
+            x = self.layer(l, x, cache[l] if cache is not None else None, spenti, tr)
+            if residui is not None:
+                residui.append(x)
+            if misure is not None:
+                misure.append([float(np.linalg.norm(tr[n][-1])) for n in ("x", "attn", "mlp", "fuori")])
+        return self.logit(x[-1])
+
+    def nuova_cache(self):
+        return [[] for _ in range(self.L)]
