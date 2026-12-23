@@ -31,11 +31,15 @@ s = analizza({"blk.0.attn_qkv.weight": (24, 8), "blk.0.attn_gate.weight": (8, 8)
               "blk.2.attn_q.weight": (16, 8), "blk.2.nextn.eh_proj.weight": (8, 16)},
              {"attention.head_count": 2, "attention.key_length": 4, "ssm.group_count": 2})
 assert [(b["mix"], b["ffn"], b["cancello"]) for b in s["blocchi"]] == [("lineare", "mlp", True), ("piena", "mlp", True)]
-assert s["extra"] == {"futuro": 256} and not s["ignoti"] and s["lineare"] == {"H": 2} and "ssm" not in s["parti"]
+assert s["extra"] == {"futuro": 256} and not s["ignoti"] and s["lineare"] == {"H": 2, "Hv": None} and "ssm" not in s["parti"]
 # encoder in stile BERT: nessuna maschera, normalizzazione dopo la somma, nessuna norm finale
 s = analizza({"token_embd.weight": (50, 8), "token_types.weight": (2, 8), "position_embd.weight": (20, 8), "token_embd_norm.weight": (8,),
               "blk.0.attn_qkv.weight": (24, 8), "blk.0.attn_output_norm.weight": (8,), "blk.0.ffn_up.weight": (16, 8), "blk.0.layer_output_norm.weight": (8,)},
              {"attention.causal": False, "pooling_type": 1})
 assert [k for k, v in s["blocchi"][0]["norme"].items() if v] == ["somma_mix", "somma_ffn"] and s["V"] == 50
 assert (s["causale"], s["norma_emb"], s["norma_finale"], s["posizione"], s["ignoti"]) == (False, True, False, "sommata", [])
+# convoluzione solo su K e V; una sola per tutti quando e' condivisa
+conv = lambda *n: analizza({L + f"0.{x}.weight": (8, 8) for x in n}, {})["blocchi"][0]["conv_su"]
+assert conv("attn.wq_du", "attn.k_sconv", "attn.v_sconv") == ["k", "v"] and conv("linear_attn.conv1d") == ["q", "k", "v"]
+assert conv("attention.wq", "attention.q_conv1d", "attention.k_conv1d", "attention.v_conv1d") == ["q", "k", "v"] and conv("self_attn.q_proj") == []
 print("OK")

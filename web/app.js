@@ -246,9 +246,9 @@ function cartaTipo(s, k) {
     s.qk_norm && 'Q e K vengono normalizzati prima del confronto.', s.cancello && 'Un cancello (gate) decide quanta parte del risultato far passare.');
   const x = {
     piena: ['Attention completa', s.H ? `${s.H} head${s.hd ? ' da ' + s.hd : ''}` : '', c(`<b>I token si parlano.</b> ${s.causale ? 'Ognuno guarda sé stesso e quelli prima, mai quelli dopo' : 'Ognuno guarda tutti gli altri, prima e dopo di sé'}, e raccoglie le informazioni che gli servono.`, comune,
-      s.scelti && b.some(y => y.indice) && `Non li guarda tutti: un piccolo indice sceglie prima i ${num(s.scelti, 0)} token più promettenti, poi l'attention lavora solo su quelli.`)],
+      s.scelti && b.some(y => y.indice) && `Non li guarda tutti: un piccolo indice, con pesi suoi, sceglie prima i ${num(s.scelti, 0)} token più promettenti, poi l'attention lavora solo su quelli.`, s.blocchi.some(y => y.limite_qk) && 'La lunghezza di Q e K ha un limite massimo.')],
     finestra: ['Attention a finestra', s.finestra ? `ultimi ${num(s.finestra, 0)} token` : '', c('Come quella completa, ma ogni token guarda solo i più vicini. Costa meno; ai ricordi lontani pensano i layer con attention completa.', !tipiDi(s, 'mix').includes('piena') && comune)],
-    lineare: ['Attention lineare', s.lineare?.H ? s.lineare.H + ' head' : '', 'Non confronta ogni token con tutti quelli prima. Tiene un <b>riassunto di dimensione fissa</b> del testo: a ogni token ne dimentica una parte e scrive qualcosa di nuovo. Il costo per token non cresce con la lunghezza del testo, ma i dettagli lontani si ritrovano peggio.'],
+    lineare: ['Attention lineare', s.lineare?.H ? s.lineare.H + ' head' + (s.lineare.Hv && s.lineare.Hv !== s.lineare.H ? ` per Q e K, ${s.lineare.Hv} per V` : '') : '', 'Non confronta ogni token con tutti quelli prima. Tiene un <b>riassunto di dimensione fissa</b> del testo: a ogni token ne dimentica una parte e scrive qualcosa di nuovo. Il costo per token non cresce con la lunghezza del testo, ma i dettagli lontani si ritrovano peggio.'],
     ssm: ['State space (Mamba)', '', 'Al posto dell\'attention tiene uno <b>stato di dimensione fissa</b> che si aggiorna a ogni token. Non confronta i token tra loro: il costo non cresce con la lunghezza del testo.'],
     mlp: ['MLP', s.d_ff ? `${forma(s.d)} → ${forma(s.d_ff)} → ${forma(s.d)}` : '', `<b>Ogni token elabora da solo</b> quello che ha raccolto${s.d_ff ? `, passando per ${num(s.d_ff, 0)} neuroni` : ''}.`],
     esperti: ['Esperti (MoE)', s.esperti ? `${s.esperti.attivi ?? '?'} attivi su ${s.esperti.n}` : '', s.esperti ? c(`Al posto di una sola MLP ce ne sono <b>${s.esperti.n} più piccole</b>. Per ogni token un selettore (router) ne accende ${s.esperti.attivi ?? 'alcune'}${s.esperti.comune ? ', più una comune sempre accesa' : ''}.`,
@@ -263,12 +263,13 @@ function noteBlocco(s) { // particolarita' che valgono per tutto il modello
     s.residuo_attention && '<b>Attention sul residuo.</b> Un pezzo non riceve soltanto la somma di quello che c\'è prima: sceglie con un\'attention quali uscite dei blocchi precedenti riprendere.',
     mem && `<b>Memoria di n-grammi.</b> Nel layer ${mem.strati[0]} una grande tabella riconosce sequenze di token vicini e aggiunge un vettore già pronto: ${mil(s.parti.memoria)} di parametri, consultati e non calcolati.`,
     s.norm_dopo && '<b>Normalizzazione doppia.</b> Attention e MLP vengono normalizzate anche in uscita, prima di sommarsi al residuo.',
-    s.conv && '<b>Piccole convoluzioni.</b> Prima dei confronti, ogni token viene mescolato con quelli subito accanto.',
+    s.conv && `<b>Piccole convoluzioni.</b> Mescolano ogni token con quelli subito accanto: ${s.blocchi.some(b => b.conv_su.includes('q')) ? 'su Q, K e V' : 'su K e V, non su Q'}${s.blocchi.every(b => b.conv_su.length) ? '' : ', solo in alcuni layer'}.${s.blocchi.some(b => b.conv_vettore) ? ' Altre due lavorano sul vettore intero, una per l\'attention e una per gli esperti: non sono disegnate, perché il file non dice in che punto.' : ''}`,
+    /^gemma/.test(s.arch) && `<b>Embedding ingranditi.</b> Prima del primo blocco ogni embedding viene moltiplicato per √${num(s.d, 0)}.`,
     { rope: '<b>Posizione.</b> Entra nell\'attention ruotando Q e K (RoPE).', relativa: '<b>Posizione.</b> Un punteggio imparato per ogni distanza fra due token, al posto di RoPE.', sommata: '<b>Posizione.</b> Un vettore imparato per ogni posizione, sommato all\'embedding.', nessuna: '<b>Posizione.</b> L\'attention completa non riceve la posizione dei token (NoPE).' }[s.posizione],
     s.finestra && !tipiDi(s, 'mix').includes('finestra') && `<b>Finestra.</b> La configurazione cita una finestra di ${num(s.finestra, 0)} token, senza dire in quali layer.`,
     s.ignoti.length && `<b>Pezzi non riconosciuti.</b> Il file contiene parti che LLM Anatomy non sa descrivere: ${s.ignoti.slice(0, 6).map(x => `<code>${esc(x)}</code>`).join(' ')}${s.ignoti.length > 6 ? ` e altre ${s.ignoti.length - 6}` : ''}.`].filter(Boolean);
 }
-const fonte = () => `<details><summary>Da dove vengono queste informazioni</summary><p>Dai file che Ollama ha scaricato in <code>~/.ollama/models</code>. Dai <b>nomi e dalle forme dei tensori</b> si ricavano tipo di ogni layer, dimensioni e parametri; dalla <b>configurazione del modello</b> (config.json, o i metadati del GGUF) il numero di head, gli esperti attivi, la finestra, le ripetizioni. Niente è scritto a mano per un singolo modello.</p><p>Le spiegazioni a parole descrivono la tecnica che quei nomi indicano: i dettagli possono variare da un modello all'altro. Quello che LLM Anatomy non riconosce viene segnalato.</p></details>`;
+const fonte = () => `<details><summary>Da dove vengono queste informazioni</summary><p>Dai file che Ollama ha scaricato in <code>~/.ollama/models</code>. Dai <b>nomi e dalle forme dei tensori</b> si ricavano tipo di ogni layer, dimensioni e parametri; dalla <b>configurazione del modello</b> (config.json, o i metadati del GGUF) il numero di head, gli esperti attivi, la finestra, le ripetizioni. Fa eccezione Gemma 3: il file non dice quali layer usano la finestra, quindi si applica la regola nota della famiglia (uno completo ogni sei).</p><p>Le spiegazioni a parole descrivono la tecnica che quei nomi indicano: i dettagli possono variare da un modello all'altro. Quello che LLM Anatomy non riconosce viene segnalato.</p></details>`;
 
 /* ---------- schema a blocchi, dal basso verso l'alto: ogni pezzo c'e' solo se c'e' nel modello ---------- */
 S.blocco = 0; S.nodo = 'mix';
@@ -289,7 +290,9 @@ function torre(s, b) { // tutto il modello, col blocco scelto al centro
   const f = s.flussi || 1, N = s.norma;
   const sotto = (id, t, sub, c, prima, dopo, somma) => { // un ramo: copia dal residuo, lavora, somma
     const y0 = y - 6; o.push(lin(`M${cx} ${y}V${y0}`, 'np')); y = y0;
-    su(14); if (prima) { box('norm', N, '', 'norm', 24); su(14); }
+    su(14);
+    if (s.residuo_attention && !(id === 'mix' && b === s.blocchi[0])) { box('resat', 'Attention sui residui', 'sceglie fra le uscite precedenti', 'res'); su(14); }
+    if (prima) { const tre = id === 'mix' && b.norme_qkv; box('norm', N, tre ? 'una per Q, una per K, una per V' : '', 'norm', tre ? 40 : 24); su(14); }
     box(id, t, sub, c, 46); su(14); if (dopo) { box('norm', N, '', 'norm', 24); su(14); }
     const yp = y - 11;
     for (let k = 0; k < f; k++) o.push(lin(`M${cx} ${y0 - k * 3}H${xr - k * 5}V${yp + (k - (f - 1) / 2) * 3}H${cx - 12}`, `res ${k ? 'np' : ''}`));
@@ -308,7 +311,11 @@ function torre(s, b) { // tutto il modello, col blocco scelto al centro
   o.unshift(`<rect class="cornice" x="62" y="${cima}" width="${W - 62 - 62}" height="${fondo - cima}" rx="12"/>`);
   o.push(`<text x="30" y="${(cima + fondo) / 2}" class="nx">×${uguali}</text><text x="30" y="${(cima + fondo) / 2 + 16}" class="s">su ${s.blocchi.length}</text>`);
   const g = s.giro; if (g && b.strati[0] >= g.da && b.strati[0] <= g.a) o.push(lin(`M${cx + 60} ${cima - 6}H${W - 48}V${fondo + 8}H${cx + 8}`, 'giri'), ['layer', `${g.da}-${g.a}:`, `${g.volte} giri`].map((t, i) => `<text x="${W - 66}" y="${(cima + fondo) / 2 + i * 13 - 13}" class="s" style="text-anchor:end">${t}</text>`).join(''));
-  su(28); if (s.norma_finale) { box('normf', `${N} finale`, '', 'norm', 24); su(); }
+  su(28);
+  const unione = () => { if (f > 1) { box('unione', `Unisce i ${f} flussi`, '', 'res', 24); su(); } };
+  if (!s.norma_su_flussi) unione();
+  if (s.norma_finale) { box('normf', `${N} finale`, '', 'norm', 24); su(); }
+  if (s.norma_su_flussi) unione();
   if (vettoriale(s)) {
     box('pool', pool(s)[0], 'da un vettore per token a uno solo', 'usc'); su(); box('unita', 'Lunghezza 1', 'fuori dalla rete', 'norm'); su(); box('vett', 'Vettore del testo', `${num(s.d, 0)} numeri`, 'usc');
     return tela(W, -y + 8, o.join(''), `Schema di ${esc(S.modello)}, layer ${b.strati[0]}`);
@@ -333,36 +340,41 @@ function dentroMix(s, b) { // Q, K, V e come si incontrano
     sopra(k, [['Proiezione', '', 'norm'], b.conv && ['Convoluzione', 'mescola i token vicini', 'norm'], ['Stato', 'dimentica e aggiorna', 'lin'], ['Proiezione d\'uscita', '', 'att']]);
     return tela(W, -y + 14, o.join(''), 'Interno del layer state space') + '<p class="nota">Ordine dei passaggi dedotto: dal file si sa quali pezzi ci sono, non in che punto lavorano.</p>';
   }
-  const completa = b.mix !== 'lineare';
-  o.push(`<text x="${k}" y="${y}" class="s">${pre}</text>`); y -= 16; o.push(lin(`M${k} ${y}V${y - 10}`, 'np')); y -= 10; o.push(lin(`M${q} ${y}H${v}`, 'np'));
-  const cv = b.conv && ['Convoluzione', 'token vicini', 'norm'], y0 = y;
-  const yq = colonna(q, y0, [['W_Q', 'che cosa cerco', 'q'], cv, b.qk_norm && ['Norm', '', 'norm'], completa && s.posizione === 'rope' && ['RoPE', 'posizione', 'norm']]);
-  colonna(k, y0, [['W_K', 'che cosa offro', 'k'], cv, b.qk_norm && ['Norm', '', 'norm'], completa && s.posizione === 'rope' && ['RoPE', 'posizione', 'norm']]);
-  const yv = colonna(v, y0, [['W_V', 'che cosa consegno', 'v'], cv]);
-  y = yq;
+  const completa = b.mix !== 'lineare', scelta = b.indice && s.scelti;
+  o.push(`<text x="${k}" y="${y}" class="s">${b.norme_qkv ? 'dal residuo' : pre}</text>`); y -= 16; o.push(lin(`M${k} ${y}V${y - 10}`, 'np')); y -= 10; o.push(lin(`M${q} ${y}H${v}`, 'np'));
+  const y0 = y; let ykv = y0;
+  if (scelta) { // l'indice ha pesi suoi e lavora prima: K e V servono solo per i token scelti
+    ykv = y0 - 54; o.push(lin(`M${(k + v) / 2} ${y0}V${y0 - 14}`), scat((k + v) / 2, y0 - 14, 273, 40, 'Indice', `sceglie i ${num(s.scelti, 0)} token più promettenti`, 'norm'));
+  }
+  const cv = c => b.conv_su.includes(c) && ['Convoluzione', 'token vicini', 'norm'], ni = b.norme_qkv && ['Norm', 'una per ciascuno', 'norm'];
+  const poi = [b.qk_norm && ['Norm', '', 'norm'], b.limite_qk && ['Limite', 'lunghezza massima', 'norm'], completa && s.posizione === 'rope' && ['RoPE', 'posizione', 'norm']];
+  const yq = colonna(q, y0, [ni, ['W_Q', 'che cosa cerco', 'q'], cv('q'), ...poi]);
+  const yk = colonna(k, ykv, [ni, ['W_K', 'che cosa offro', 'k'], cv('k'), ...poi]);
+  const yv = colonna(v, ykv, [ni, ['W_V', 'che cosa consegno', 'v'], cv('v')]);
+  y = Math.min(yq, yk);
   const largo = (x, w, t, sub, c) => { const h = sub ? 40 : 28; o.push(scat(x, y, w, h, t, sub, c)); y -= h; }, su = x => { o.push(lin(`M${x} ${y}V${y - 14}`)); y -= 14; };
   const xm = (q + k) / 2;
   if (completa) {
-    o.push(lin(`M${q} ${y}V${y - 14}`), lin(`M${k} ${y}V${y - 14}`)); y -= 14;
-    largo(xm, 258, 'Q · K', 'ogni token confrontato con gli altri', 'att'); su(xm);
+    o.push(lin(`M${q} ${yq}V${y - 14}`), lin(`M${k} ${yk}V${y - 14}`)); y -= 14;
+    largo(xm, 258, 'Q · K', scelta ? 'solo con i token scelti' : 'ogni token confrontato con gli altri', 'att'); su(xm);
     if (s.posizione === 'relativa') { largo(xm, 258, '+ punteggio della distanza', '', 'norm'); su(xm); }
     largo(xm, 258, 'Scala', S.raggi && s.hd ? `diviso √${s.hd}` : '', 'norm'); su(xm);
-    if (b.indice && s.scelti) { largo(xm, 258, 'Indice', `tiene i ${num(s.scelti, 0)} token più promettenti`, 'norm'); su(xm); }
     if (s.causale) { largo(xm, 258, 'Maschera', b.mix === 'finestra' ? `niente futuro, solo gli ultimi ${num(s.finestra, 0)}` : 'niente futuro', 'norm'); su(xm); }
     largo(xm, 258, 'Softmax', 'i punteggi diventano pesi: somma 100%', 'att');
     o.push(lin(`M${xm} ${y}V${y - 14}`), lin(`M${v} ${yv}V${y - 14}`)); y -= 14;
     largo((q + v) / 2, 414, 'Pesi · V', 'media dei V, secondo i pesi', 'att');
   } else {
-    o.push(lin(`M${q} ${y}V${y - 26}`), lin(`M${k} ${y}V${y - 26}`), lin(`M${v} ${yv}V${y - 26}`)); y -= 26;
+    o.push(lin(`M${q} ${yq}V${y - 26}`), lin(`M${k} ${yk}V${y - 26}`), lin(`M${v} ${yv}V${y - 26}`)); y -= 26;
     const ys = y; largo((q + v) / 2, 414, 'Riassunto', 'K e V lo aggiornano, Q lo legge', 'lin');
     o.push(lin(`M${v + 40} ${ys - 40}V${ys - 56}H${v + 78}V${ys - 20}H${v + 62}`, 'giri'), `<text x="${v + 34}" y="${ys - 48}" class="s" style="text-anchor:end">passa al token dopo</text>`); y -= 8; o.push(lin(`M${k} ${y + 8}V${y}`, 'np'));
   }
   const xc = k; su(xc);
-  const head = completa ? s.H : s.lineare?.H;
+  const head = completa ? s.H : s.lineare?.Hv || s.lineare?.H;
+  if (b.norma_uscita) { largo(xc, 230, 'Norm', '', 'norm'); su(xc); }
   if (head) { largo(xc, 230, `Unisce le ${head} head`, '', 'norm'); su(xc); }
   if (b.cancello) { largo(xc, 230, 'Cancello', 'quanta parte far passare', 'norm'); su(xc); }
   largo(xc, 230, 'W_O', `torna a ${num(s.d, 0)} numeri`, 'att'); su(xc); o.push(`<text x="${xc}" y="${y - 5}" class="s">al residuo</text>`);
-  const dedotti = [b.cancello && 'il cancello', b.conv && 'le convoluzioni'].filter(Boolean).join(' e ');
+  const dedotti = [b.cancello && 'il cancello', b.conv_su.length && 'le convoluzioni', b.limite_qk && 'il limite di lunghezza', b.norma_uscita && 'la norm d\'uscita'].filter(Boolean).join(', ');
   return tela(W, -y + 18, o.join(''), `Interno: ${TIPI[b.mix][1]}`) + (dedotti ? `<p class="nota">Posizione dedotta per ${dedotti}: il file dice quali pezzi ci sono, non in che punto lavorano.</p>` : '');
 }
 function dentroFfn(s, b) {
@@ -377,11 +389,12 @@ function dentroFfn(s, b) {
     const y1 = y, nomi = ['1', '2', '3', '4', '…', E.n]; o.push(lin(`M50 ${y}H410`, 'np'));
     nomi.forEach((n, i) => { const x = 50 + i * 72, acceso = i === 1 || i === 3; o.push(lin(`M${x} ${y1}V${y1 - 14}`, acceso ? '' : 'spento np'), `<g class="${acceso ? '' : 'spento'}">${scat(x, y1 - 14, 58, 30, n, '', 'esp')}</g>`, lin(`M${x} ${y1 - 44}V${y1 - 58}`, acceso ? 'np' : 'spento np')); });
     y = y1 - 58; o.push(lin(`M50 ${y}H410`, 'np')); su(); largo(cx, 290, 'Somma pesata', 'dei soli esperti accesi', 'esp');
+    if (b.norma_esperti) { su(); largo(cx, 290, 'Norm', '', 'norm'); }
     if (E.latente) { su(); largo(cx, 290, 'Espansione', `${num(E.latente, 0)} → ${num(s.d, 0)} numeri`, 'norm'); }
     if (E.comune) { su(); largo(cx, 290, '+ esperto comune', 'acceso per ogni token', 'esp'); }
     su(); o.push(`<text x="${cx}" y="${y - 5}" class="s">al residuo</text>`);
     const alto = tela(W, -y + 16, o.join(''), 'Interno degli esperti'); o.length = 0; y = -8;
-    return alto + '<p><b>Dentro ogni esperto: una piccola MLP</b></p>' + rete(false);
+    return alto + (b.scorciatoia ? '<p class="nota">Gli esperti hanno anche un secondo ingresso (nel file: shortcut_moe). Non è disegnato: il file non dice da dove legge.</p>' : '') + '<p><b>Dentro ogni esperto: una piccola MLP</b></p>' + rete(false);
   }
   return rete(true);
   function rete(intera) {
@@ -410,6 +423,8 @@ function pannello(s, b) { // il pezzo scelto nello schema
     mem: ['Memoria di n-grammi', `<p>Una grande tabella riconosce sequenze di token vicini e aggiunge un vettore già pronto: ${mil(s.parti.memoria || 0)} di parametri, consultati e non calcolati.</p>${tensoriDi(b, ['memoria'])}`],
     mix: [(TIPI[b.mix] || IGNOTO)[1], TIPI[b.mix] ? `<p>${conta(b.mix)}</p>${dentroMix(s, b)}${S.raggi ? `<p><button class="link" data-strato="${l}" data-scheda="attention">Vedi Q, K e V calcolati sulla tua frase, layer ${l}</button></p>` : ''}${tensoriDi(b, ['attention', 'lineare', 'ssm'])}` : `<p>Questo tipo di layer non è fra quelli che LLM Anatomy riconosce.</p>${tensoriDi(b, ['altro'])}`],
     ffn: [(TIPI[b.ffn] || IGNOTO)[1], b.ffn ? `<p>${conta(b.ffn)}</p>${dentroFfn(s, b)}${S.raggi ? `<p><button class="link" data-strato="${l}">Vedi i valori calcolati sulla tua frase, layer ${l}</button></p>` : ''}${tensoriDi(b, ['mlp', 'esperti'])}` : ''],
+    unione: [`Unisce i ${s.flussi} flussi`, `<p>Dopo l'ultimo blocco i ${s.flussi} flussi paralleli del residuo diventano di nuovo un solo vettore per token, con proporzioni imparate in addestramento.</p>`],
+    resat: ['Attention sui residui', '<p>Di solito un pezzo riceve la somma di tutto quello che è stato scritto prima. Qui invece un\'attention sceglie quali uscite dei blocchi precedenti riprendere, e in che misura.</p>' + (b.norme_qkv ? '<p>In questo layer la scelta è fatta tre volte: Q, K e V leggono ognuno una miscela propria.</p>' : '') + '<p class="nota">Dedotto dai nomi e dalle forme dei pesi: la posizione esatta non è scritta nel file.</p>'],
     normi: [`${s.norma} iniziale`, '<p>Riporta gli embedding a una scala standard prima del primo blocco.</p>'],
     normf: [`${s.norma} finale`, '<p>L\'ultima normalizzazione, dopo tutti i blocchi. ' + (vettoriale(s) ? '' : 'Da qui in poi conta solo il vettore dell\'ultimo token.') + '</p>'],
     opz: ['Solo le opzioni', `<p>Invece di considerare tutte le ${num(s.V, 0)} voci del vocabolario, tiene soltanto i punteggi delle opzioni che hai dato.</p><p class="nota">Dedotto: nel file non ci sono pesi dedicati alla decisione, quindi la risposta passa per la normale uscita sul vocabolario. Come Ollama ne ricavi le probabilità non è scritto nel file.</p>`],

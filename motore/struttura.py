@@ -55,7 +55,7 @@ def _tensori(nome):
             testa = json.loads(f.read(struct.unpack("<Q", f.read(8))[0]))
         quant = (testa.pop("__metadata__", None) or {}).get("quant_type", "")
         for n, v in testa.items():
-            if re.search(r"[._](global_scale|scale|biases|amax|outer_scale_denominator)$", n) and quant:
+            if re.search(r"_(amax|outer_scale_denominator)$", n) or quant and re.search(r"[._](global_scale|scale|biases)$", n):
                 continue  # fattori della quantizzazione, non parametri
             forma = list(v["shape"])
             if v["dtype"] == "U32" and forma:  # piu' numeri impacchettati in 32 bit
@@ -143,12 +143,17 @@ def analizza(t, cfg):
         doppia = bool(q and hd and isinstance(teste, int) and q[0] == 2 * teste * hd)  # Q e cancello insieme
         b = {"norme": {k: bool(v) for k, v in _norme(ha).items()}, "conv": ha(r"^(linear_attn|attn|attention|self_attn)\..*conv|ssm_conv"),
              "cancello": ha(r"in_proj_z|wo_gate|gate_attn|^attn_gate") or mix in ("piena", "finestra") and (doppia or bool(g("attn_output_gate"))),
+             # quali fra Q, K e V passano da una convoluzione: una sola per tutti, o una per ciascuno
+             "conv_su": [c for c in "qkv" if ha(r"linear_attn\.conv|ssm_conv") or ha(rf"[._]{c}_s?conv")],
+             "conv_vettore": ha(r"^(attn|mlp)_sconv"), "limite_qk": ha(r"q_l2_clip"), "norme_qkv": ha(r"^q_input_norm"),
+             "norma_uscita": mix == "lineare" and ha(r"o_norm|linear_attn\.norm|^ssm_norm"),
+             "norma_esperti": ha(r"^routed_expert_norm"), "scorciatoia": ha(r"^shortcut_moe_reader"),
              "qk_norm": ha(r"(^|[._])q_norm"), "rete_gate": ha(r"gate_proj|gate_up_proj|ffn_gate(_exps)?\.|w13|w3\."),
              "tensori": [[k, n, f, c] for (k, n), (f, c) in s["forme"].items()], "strati": [i], "mix": mix, "ffn": "esperti" if p.get("esperti") else "mlp" if p.get("mlp") else None,
              "indice": ha(r"indexer"), "memoria": "memoria" in p, "par": s["par"]}
         prima = blocchi[-1] if blocchi else None
         if prima and not mix and prima["mix"] and not prima["ffn"]:  # attention e MLP numerate come layer separati
-            prima.update(ffn=b["ffn"], par=prima["par"] + b["par"], strati=prima["strati"] + [i], rete_gate=b["rete_gate"],
+            prima.update(ffn=b["ffn"], par=prima["par"] + b["par"], strati=prima["strati"] + [i], **{k: b[k] for k in ("rete_gate", "norma_esperti", "scorciatoia")},
                          tensori=prima["tensori"] + b["tensori"], norme={k: v or b["norme"][k] for k, v in prima["norme"].items()})
         else:
             blocchi.append(b)
@@ -171,7 +176,8 @@ def analizza(t, cfg):
         "ctx": g("max_position_embeddings", "context_length"), "numerati": (g("num_hidden_layers", "n_layers", "block_count") or len(strati) + len(mtp)) - len(mtp),
         "blocchi": blocchi, "legato": not uscita,
         "giro": {"da": giro["core_start"], "a": giro["core_end"] - 1, "volte": giro["num_passes"]} if giro else None,
-        "flussi": flussi, "residuo_attention": any("attn_res" in n for n in t),
+        "flussi": flussi,  # con piu' flussi la norm finale puo' stare prima o dopo la loro unione: lo dice la sua misura
+        "norma_su_flussi": bool(flussi and emb and any(f == (flussi * emb[-1],) and not STRATO.search(n) and not EXTRA.search(n) for n, f in t.items())), "residuo_attention": any("attn_res" in n for n in t),
         "H": g("num_attention_heads", "n_heads", "attention.head_count"),
         "Hkv": g("num_key_value_heads", "n_kv_heads", "attention.head_count_kv",
                  "num_attention_heads", "n_heads", "attention.head_count"),  # non indicate: una per ogni head di Q
@@ -185,7 +191,8 @@ def analizza(t, cfg):
         "attivazione": g("hidden_act", "hidden_activation", "ffn_type"),
         "posizione": "relativa" if ha("rel_logits") else "nessuna" if g("nope") else "sommata" if any(re.search(r"position_emb", n) for n in t) else "rope"
         if any("rope" in k or "rotary" in k for k in cfg) else None,
-        "lineare": {"H": g("linear_num_key_heads", "gdp.n_qk_heads", "ssm.group_count")} if ha(r"^linear_attn\.|attention\.decay|^ssm_beta") else None,
+        "lineare": {"H": g("linear_num_key_heads", "gdp.n_qk_heads", "ssm.group_count"),
+                    "Hv": g("linear_num_value_heads", "gdp.n_v_heads") or (g("ssm.inner_size") or 0) // (g("ssm.state_size") or 1) or None} if ha(r"^linear_attn\.|attention\.decay|^ssm_beta") else None,
         "d_ff": g("intermediate_size", "hidden_dim", "feed_forward_length") if any(b["ffn"] == "mlp" for b in blocchi) else None,
         "esperti": {"n": n_esp, "attivi": attivi, "comune": ha("shared_expert"), "latente": g("moe.expert_latent_dim"), "par": smistati,
                     "d_ff": g("moe_intermediate_size", "moe.expert_hidden_dim", "intermediate_size")} if n_esp and smistati else None,
