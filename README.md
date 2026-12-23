@@ -4,6 +4,8 @@
 
 Una web app locale che mostra l'architettura dei modelli che hai in [Ollama](https://ollama.com): lo schema a blocchi, l'attention, i layer e la scelta di ogni parola. I testi e i modelli restano sul tuo computer.
 
+![La scheda Architettura con qwen3:0.6b: a sinistra lo schema del modello, a destra l'interno dell'attention](img/architettura.png)
+
 ## Che cosa serve
 
 - macOS (sviluppata e provata qui; su Linux dovrebbe funzionare, ma non è stata provata)

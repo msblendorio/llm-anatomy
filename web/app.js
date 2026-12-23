@@ -1123,7 +1123,7 @@ async function modelli() {
   $('#modello').value = S.modello || '';
 }
 function primoModello() {
-  const buoni = S.modelli.filter(m => !m.embedding && !m.decisione), m = buoni.find(m => m.raggi) || [...buoni].sort((a, b) => a.gb - b.gb)[0] || S.modelli[0];
+  const buoni = S.modelli.filter(m => !m.embedding && !m.decisione).sort((a, b) => a.gb - b.gb), m = buoni.find(m => m.raggi) || buoni[0] || S.modelli[0]; // il piu' piccolo: apre prima ed e' piu' semplice
   if (m) usa(m.nome);
   return m;
 }
