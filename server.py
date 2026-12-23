@@ -31,7 +31,7 @@ FRASE = 20         # token al massimo per completare la frase in "Che cosa sa"
 LENTE_POS = 24     # posizioni mostrate dalla logit lens
 PROVA = "Il faro stava in cima alla scogliera e la sua luce girava lenta sul mare. Chi passava di notte la contava per non sentirsi solo. "  # circa 40 token
 LUNGHEZZE = (2, 6, 12, 22)  # quante volte ripeterla per il grafico del prefill: da 100 a 900 token circa
-CONSIGLIATI = [("qwen3:0.6b", "523 MB"), ("llama3.2:1b", "1,3 GB"), ("gemma3:1b", "815 MB"), ("qwen2.5:1.5b", "986 MB")]
+CONSIGLIATI = [("qwen3:0.6b", "523 MB"), ("llama3.2:1b", "1,3 GB"), ("gemma3:1b", "815 MB"), ("granite3.1-moe:1b", "1,4 GB")]
 
 
 def b64(a):
@@ -105,7 +105,7 @@ class Anatomia:
         for x in ollama.leggi("/api/tags", timeout=10).get("models", []):
             nome, firma = x["name"], x.get("digest")
             if (nome, firma) not in self._schede:
-                motivo, emb = None, "embed" in nome
+                motivo, emb, moe = None, "embed" in nome, False
                 p = trova_gguf(nome)
                 if p is None:
                     motivo = "i pesi non sono in un file GGUF"
@@ -113,13 +113,14 @@ class Anatomia:
                     try:
                         meta = GGUF(p, solo_meta=True).meta
                         motivo = compatibile(meta)
+                        moe = bool(meta.get(f"{meta.get('general.architecture')}.expert_count"))
                         emb = emb or "bert" in meta.get("general.architecture", "")
                     except Exception as e:
                         motivo = f"file non leggibile ({e})"
-                self._schede[nome, firma] = (motivo, emb)
+                self._schede[nome, firma] = (motivo, emb, moe)
             self._disco[nome] = x["size"]
-            motivo, emb = self._schede[nome, firma]
-            fuori.append({"nome": nome, "gb": round(x["size"] / 1e9, 1), "raggi": motivo is None,
+            motivo, emb, moe = self._schede[nome, firma]
+            fuori.append({"nome": nome, "gb": round(x["size"] / 1e9, 1), "raggi": motivo is None, "esperti": moe,
                           "motivo": motivo, "embedding": emb or "embedding" in (c := x.get("capabilities") or []) and "completion" not in c,
                           "decisione": "decision" in (x.get("capabilities") or [])})
         return fuori
@@ -155,7 +156,7 @@ class Anatomia:
         return {"nome": self.nome, "arch": m.arch, "L": m.L, "H": m.H, "Hkv": m.Hkv, "d": m.d, "hd": m.hd,
                 "d_ff": m.d_ff, "V": m.V, "ctx": m.ctx, "par": m.n_par, "parti": m.parti(), "quant": m.g.quantizzazione(),
                 "legato": m.legato, "finestra": m.finestra, "avviso": self.tk.avviso,
-                "attivazione": "GELU" if m.gemma else "SiLU",
+                "attivazione": "GELU" if m.gemma else "SiLU", "esperti": m.esperti, "attivi": m.attivi,
                 "ragiona": "<think>" in self.tk.id}
 
     def risorse(self, r):
@@ -201,12 +202,12 @@ class Anatomia:
         spenti = frozenset(r.get("spenti") or [])
         chiave = (self.nome, tuple(ids), spenti)
         if chiave != self.chiave:
-            residui, misure = [], []
+            residui, misure, quote = [], [], []
             t = time.perf_counter()
-            logit = self.m.avanti(ids, residui=residui, spenti=spenti, misure=misure)
+            logit = self.m.avanti(ids, residui=residui, spenti=spenti, misure=misure, quote=quote)
             ms = (time.perf_counter() - t) * 1000
             base = self.m.avanti(ids) if spenti else None
-            self.ultimo = dict(ids=ids, spenti=spenti, residui=residui, misure=misure, logit=logit, base=base, ms=ms)
+            self.ultimo = dict(ids=ids, spenti=spenti, residui=residui, misure=misure, quote=quote, logit=logit, base=base, ms=ms)
             self.chiave, self.traccia = chiave, (None, None)
         return self.ultimo, n_pre
 
@@ -262,7 +263,7 @@ class Anatomia:
             for j in range(n):
                 mini[:, i, j] = tr["pesi"][:, i * passo:(i + 1) * passo, j * passo:(j + 1) * passo].max((1, 2))
         Wo = m.w(f"blk.{l}.attn_output.weight")
-        uscite = np.stack([Wo[:, i * m.hd:(i + 1) * m.hd] @ tr["z"][i, q] for i in range(m.H)])
+        uscite = np.stack([Wo[:, i * m.hd:(i + 1) * m.hd] @ tr["z"][i, q] for i in range(m.H)]) * m.scala_res
         dir_ = uscite * m.w(tr["post"]) if tr["post"] else uscite
         return {"layer": l, "head": h, "pos": q, "mini": b64(mini), "pesi": b64(tr["pesi"][h]),
                 "punteggi": b64(np.where(np.arange(T) > q, np.nan, tr["punteggi"][h, q])),
@@ -274,8 +275,13 @@ class Anatomia:
         u, l, tr = self.tracciato(r)
         m, T = self.m, len(u["ids"])
         q = min(max(int(r.get("pos", T - 1)), 0), T - 1)
-        Wd = m.w(f"blk.{l}.ffn_down.weight")
-        n = tr["neuroni"][q]
+        if m.esperti:  # i neuroni dei soli esperti scelti per questo token, uno accanto all'altro
+            giu, quote = m.w(f"blk.{l}.ffn_down_exps.weight"), tr["quote"][q]
+            accesi = [int(e) for e in np.flatnonzero(quote)]
+            Wd = np.concatenate([giu[e] * quote[e] for e in accesi], 1)
+            n = np.concatenate([a[t.searchsorted(q)] for t, a in (tr["neuroni"][e] for e in accesi)])
+        else:
+            Wd, n = m.w(f"blk.{l}.ffn_down.weight"), tr["neuroni"][q]
         peso = np.abs(n) * np.linalg.norm(Wd, axis=0)
         scelti = np.argsort(-peso)[:8]
         dir_ = (Wd[:, scelti] * np.sign(n[scelti])).T
@@ -288,8 +294,15 @@ class Anatomia:
         for k in ("attn", "mlp"):
             stadi[k]["promossi"] = self.promuove(tr[k][q])[0]
         return {"layer": l, "pos": q, "stadi": stadi, "accesi": float((np.abs(n) > .1 * np.abs(n).max()).mean()),
-                "neuroni": [{"i": int(i), "a": float(n[i]), "p": float(peso[i]), "tok": t}
+                "neuroni": [{"i": f"{accesi[i // m.d_ff]} · {i % m.d_ff}" if m.esperti else int(i), "a": float(n[i]), "p": float(peso[i]), "tok": t}
                             for i, t in zip(scelti, self.promuove(dir_))]}
+
+    def router(self, r):
+        """Quanto conta ogni esperto, per ogni layer e token: [L, T, esperti], 0 = non scelto."""
+        self.carica(r["modello"])
+        if not self.m.esperti:
+            raise ValueError("Questo modello non ha esperti")
+        return {"quote": b64(np.stack(self.analizza(r)[0]["quote"]))}
 
     def sonda(self, r):
         """Le parole intere piu' probabili, la frase completata e, se c'e' un seguito atteso, quanto il modello se lo aspetta e da quale layer."""
@@ -502,7 +515,7 @@ class Anatomia:
 
     def codice(self):
         return {"layer": inspect.getsource(Modello.layer), "avanti": inspect.getsource(Modello.avanti),
-                "rope": inspect.getsource(Modello.rope), "filtra": inspect.getsource(filtra)}
+                "rope": inspect.getsource(Modello.rope), "smista": inspect.getsource(Modello.smista), "filtra": inspect.getsource(filtra)}
 
 
 P = Anatomia()
@@ -572,7 +585,7 @@ class Gestore(BaseHTTPRequestHandler):
             f = lambda: decidi(r)
         elif azione == "risorse":
             f = lambda: P.risorse(r)
-        elif azione in ("passo", "lente", "attention", "blocco", "sonda", "rilascia", "misura"):
+        elif azione in ("passo", "lente", "attention", "blocco", "router", "sonda", "rilascia", "misura"):
             f = lambda: getattr(P, azione)(r)
         else:
             return self._manda({"errore": "non trovato"}, stato=404)

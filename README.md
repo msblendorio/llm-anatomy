@@ -26,6 +26,7 @@ ollama pull qwen3:0.6b
 |---|---|---|
 | `qwen3:0.6b` | 523 MB | Il transformer classico: il punto di partenza |
 | `gemma3:1b` | 815 MB | Alterna attention a finestra e completa |
+| `granite3.1-moe:1b` | 1,4 GB | A esperti (MoE): mostra quali esperti sceglie il router per ogni token |
 | `llama3.2:1b` | 1,3 GB | La famiglia Llama |
 | `qwen3-embedding:0.6b` | 639 MB | Embedding: trasforma un testo in un vettore |
 | `tev1:0.8b` | 1,5 GB | Decisionale: sceglie fra opzioni date |
@@ -50,7 +51,7 @@ Il menu in alto a sinistra elenca tutti i modelli di Ollama e si aggiorna da sol
 
 | Gruppo | Che cosa vedi |
 |---|---|
-| Calcoli interni visibili | Tutto, con i numeri veri: Q, K, V, ogni layer, ogni head. Llama, Qwen 2 e 3, Gemma 3 in formato GGUF |
+| Calcoli interni visibili | Tutto, con i numeri veri: Q, K, V, ogni layer, ogni head. Llama, Qwen 2 e 3, Gemma 3, Granite a esperti, in formato GGUF |
 | Solo struttura e previsioni | L'architettura e i 20 token successivi più probabili |
 | Embedding e decisionali | L'architettura e una scheda per provarli |
 

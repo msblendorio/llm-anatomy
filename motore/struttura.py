@@ -184,6 +184,7 @@ def analizza(t, cfg):
         "hd": g("head_dim", "attention.key_length"),
         "finestra": None if g("use_sliding_window") is False else g("sliding_window_size", "sliding_window", "attention.sliding_window"),
         "scelti": g("indexer_budget", "dsa.topk") if ha("indexer") else None,
+        "scala": g("attention.scale"), "scala_emb": g("embedding_scale"), "scala_res": g("residual_scale"),  # fattori fissi (Granite)
         "qk_norm": ha(r"(^|[._])q_norm"), "cancello": any(b["cancello"] for b in blocchi if b["mix"] in ("piena", "finestra")),
         "norm_dopo": any(b["norme"]["dopo_mix"] for b in blocchi), "conv": any(b["conv"] for b in blocchi),
         "norma": "RMSNorm" if g("rms_norm_eps", "attention.layer_norm_rms_epsilon") else
@@ -195,5 +196,5 @@ def analizza(t, cfg):
                     "Hv": g("linear_num_value_heads", "gdp.n_v_heads") or (g("ssm.inner_size") or 0) // (g("ssm.state_size") or 1) or None} if ha(r"^linear_attn\.|attention\.decay|^ssm_beta") else None,
         "d_ff": g("intermediate_size", "hidden_dim", "feed_forward_length") if any(b["ffn"] == "mlp" for b in blocchi) else None,
         "esperti": {"n": n_esp, "attivi": attivi, "comune": ha("shared_expert"), "latente": g("moe.expert_latent_dim"), "par": smistati,
-                    "d_ff": g("moe_intermediate_size", "moe.expert_hidden_dim", "intermediate_size")} if n_esp and smistati else None,
+                    "d_ff": g("moe_intermediate_size", "moe.expert_hidden_dim", "intermediate_size", "expert_feed_forward_length", "feed_forward_length")} if n_esp and smistati else None,
     }

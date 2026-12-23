@@ -4,7 +4,7 @@ Serve: pip install torch transformers. Uso: python test/test_riferimento.py
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import gguf, numpy as np, torch
-from transformers import AutoModelForCausalLM, Gemma3TextConfig, LlamaConfig, Qwen2Config, Qwen3Config
+from transformers import AutoModelForCausalLM, Gemma3TextConfig, GraniteMoeConfig, LlamaConfig, Qwen2Config, Qwen3Config
 from motore.pesi import GGUF
 from motore.trasformatore import Modello
 
@@ -18,11 +18,13 @@ CASI = {
     "qwen2": Qwen2Config(**com, tie_word_embeddings=True),
     "qwen3": Qwen3Config(**com, head_dim=32, tie_word_embeddings=True),
     "gemma3": Gemma3TextConfig(**com, head_dim=32, query_pre_attn_scalar=32, sliding_window=6),
+    "granitemoe": GraniteMoeConfig(**com, tie_word_embeddings=True, num_local_experts=8, num_experts_per_tok=3, embedding_multiplier=12.0,
+                                   attention_multiplier=0.1, residual_multiplier=0.22, logits_scaling=6.0),
 }
 NOMI = {"input_layernorm": "attn_norm", "self_attn.q_proj": "attn_q", "self_attn.k_proj": "attn_k",
         "self_attn.v_proj": "attn_v", "self_attn.o_proj": "attn_output", "self_attn.q_norm": "attn_q_norm",
         "self_attn.k_norm": "attn_k_norm", "mlp.gate_proj": "ffn_gate", "mlp.up_proj": "ffn_up",
-        "mlp.down_proj": "ffn_down", "post_attention_layernorm": "ffn_norm"}
+        "mlp.down_proj": "ffn_down", "block_sparse_moe.router": "ffn_gate_inp", "post_attention_layernorm": "ffn_norm"}
 GEMMA = {"post_attention_layernorm": "post_attention_norm", "pre_feedforward_layernorm": "ffn_norm",
          "post_feedforward_layernorm": "post_ffw_norm"}
 
@@ -32,6 +34,8 @@ for nome, cfg in CASI.items():
     for n, p in hf.named_parameters():
         if "norm" in n:
             p.data += torch.randn_like(p) * .2
+        else:
+            p.data *= 6  # quelli iniziali sono minuscoli: MLP, esperti e attention non conterebbero
     arch = nome.split("+")[0]
     f = tempfile.mktemp(suffix=".gguf")
     w = gguf.GGUFWriter(f, arch)
@@ -41,6 +45,9 @@ for nome, cfg in CASI.items():
     w.add_rope_freq_base(1e6 if arch == "gemma3" else 1e4)
     if arch == "gemma3":
         w.add_sliding_window(6)
+    if arch == "granitemoe":
+        w.add_expert_count(8); w.add_expert_used_count(3); w.add_attention_scale(0.1)
+        w.add_embedding_scale(12.0); w.add_residual_scale(0.22); w.add_logit_scale(6.0)
     mappa = NOMI | (GEMMA if arch == "gemma3" else {})
     for n, p in hf.state_dict().items():
         a = p.float().numpy()
@@ -53,8 +60,12 @@ for nome, cfg in CASI.items():
         else:
             _, i, resto = n.split(".", 2)
             base, suff = resto.rsplit(".", 1)
+            if base == "block_sparse_moe.experts":
+                for k, x in zip(("gate", "up"), np.split(a, 2, axis=1)) if suff == "gate_up_proj" else [("down", a)]:
+                    w.add_tensor(f"blk.{i}.ffn_{k}_exps.weight", np.ascontiguousarray(x))
+                continue
             g = f"blk.{i}.{mappa[base]}.{suff}"
-            if arch == "llama" and base[-6:] in ("q_proj", "k_proj"):  # permutazione del convertitore
+            if arch in ("llama", "granitemoe") and base[-6:] in ("q_proj", "k_proj"):  # permutazione del convertitore
                 h = 4 if "q_proj" in base else 2
                 a = a.reshape(h, 2, a.shape[0] // h // 2, -1).swapaxes(1, 2).reshape(a.shape)
         if arch == "gemma3" and "norm" in g:
@@ -81,7 +92,9 @@ for nome, cfg in CASI.items():
     for i in ids[30:]:
         con_cache = m.avanti([i], cache)
     err2 = np.abs(con_cache - nostro).max()
-    print(f"{nome:11} errore sui logit {err:.1e}   con KV cache {err2:.1e}")
-    assert err < 1e-3 and err2 < 1e-3
+    print(f"{nome:11} logit {nostro.std():.2f}   errore {err:.1e}   con KV cache {err2:.1e}")
+    assert max(err, err2) < 1e-3 * nostro.std()  # in proporzione: alcuni modelli hanno logit piccoli
+    for pezzo in ("mlp", "attn"):  # il confronto vale solo se ogni pezzo conta davvero nel risultato
+        assert np.abs(m.avanti(ids, spenti={f"{l}.{pezzo}" for l in range(7)}) - nostro).max() > .05 * nostro.std()
     os.unlink(f)
 print("OK")

@@ -42,4 +42,20 @@ assert (s["causale"], s["norma_emb"], s["norma_finale"], s["posizione"], s["igno
 conv = lambda *n: analizza({L + f"0.{x}.weight": (8, 8) for x in n}, {})["blocchi"][0]["conv_su"]
 assert conv("attn.wq_du", "attn.k_sconv", "attn.v_sconv") == ["k", "v"] and conv("linear_attn.conv1d") == ["q", "k", "v"]
 assert conv("attention.wq", "attention.q_conv1d", "attention.k_conv1d", "attention.v_conv1d") == ["q", "k", "v"] and conv("self_attn.q_proj") == []
+# router: ogni token accende solo i migliori, i pesi sommano a 1 e l'uscita e' la somma pesata degli esperti
+import numpy as np
+from motore.trasformatore import Modello, silu
+rng = np.random.default_rng(0)
+W = {"b.ffn_gate_inp.weight": rng.normal(size=(6, 4)), "b.ffn_gate_exps.weight": rng.normal(size=(6, 5, 4)),
+     "b.ffn_up_exps.weight": rng.normal(size=(6, 5, 4)), "b.ffn_down_exps.weight": rng.normal(size=(6, 4, 5))}
+finto, h = Modello.__new__(Modello), rng.normal(size=(7, 4))
+finto._w, finto.attivi = W, 2
+fuori, quote, _ = finto.smista(h, "b.")
+G, U, D = (W[f"b.ffn_{k}_exps.weight"] for k in ("gate", "up", "down"))
+for t in range(7):
+    punti = W["b.ffn_gate_inp.weight"] @ h[t]
+    due = np.argsort(-punti)[:2]
+    peso = np.exp(punti[due]) / np.exp(punti[due]).sum()
+    assert set(np.flatnonzero(quote[t])) == set(due) and np.allclose(quote[t, due], peso)
+    assert np.allclose(fuori[t], sum(p * D[e] @ (silu(G[e] @ h[t]) * (U[e] @ h[t])) for e, p in zip(due, peso)))
 print("OK")

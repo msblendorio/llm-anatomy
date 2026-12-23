@@ -1,7 +1,7 @@
 """Un transformer scritto per essere letto: solo NumPy, nessuna scatola nera.
 
 T = token nel contesto, d = larghezza del modello, H = numero di head, hd = larghezza di una head.
-Architetture: llama (Llama, Mistral, SmolLM), qwen2, qwen3, gemma3.
+Architetture: llama (Llama, Mistral, SmolLM), qwen2, qwen3, gemma3, granitemoe (Granite a esperti).
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import numpy as np
 
 from .pesi import GGUF
 
-SUPPORTATE = ("llama", "qwen2", "qwen3", "gemma3")
+SUPPORTATE = ("llama", "qwen2", "qwen3", "gemma3", "granitemoe")
 # Su Apple Silicon il BLAS segnala falsi "divide by zero" nei prodotti di matrici.
 np.seterr(all="ignore")
 
@@ -35,7 +35,7 @@ def compatibile(meta: dict) -> str | None:
     a = meta.get("general.architecture", "?")
     if a not in SUPPORTATE:
         return f"architettura '{a}' non supportata dal motore a raggi X"
-    if meta.get(f"{a}.expert_count"):
+    if meta.get(f"{a}.expert_count") and a != "granitemoe":
         return "modello a esperti (MoE), non supportato dal motore a raggi X"
     if (r := meta.get(f"{a}.rope.scaling.type", "none")) not in ("none", "linear"):
         return f"posizioni di tipo '{r}', non supportate dal motore a raggi X"
@@ -43,7 +43,7 @@ def compatibile(meta: dict) -> str | None:
 
 
 NOTI = re.compile(r"^(v|mm)\.|^(token_embd|output|output_norm|rope_freqs)\.|^blk\.\d+\.(attn_(norm|q|k|v|output|q_norm|k_norm)"
-                  r"|ffn_(norm|gate|up|down)|post_attention_norm|post_ffw_norm|ffn_post_norm)\.(weight|bias)$")
+                  r"|ffn_(norm|gate|up|down|gate_inp|(gate|up|down)_exps)|post_attention_norm|post_ffw_norm|ffn_post_norm)\.(weight|bias)$")
 
 
 class Modello:
@@ -66,6 +66,11 @@ class Modello:
         self.gemma = a == "gemma3"
         # float() conta: uno scalare np.float64 porterebbe tutti i conti in doppia precisione
         self.scala = float(1 / np.sqrt(self.d // self.H if self.gemma and self.L == 62 else self.hd))
+        # fattori fissi di Granite; negli altri modelli valgono 1
+        self.scala = m("attention.scale") or self.scala
+        self.scala_emb = m("embedding_scale") or (float(np.sqrt(self.d)) if self.gemma else 1.0)
+        self.scala_res, self.scala_logit = m("residual_scale") or 1.0, m("logit_scale") or 1.0
+        self.esperti, self.attivi = m("expert_count") or 0, m("expert_used_count") or 0
         self.base = m("rope.freq_base") or m("rope.global.freq_base") or (1e6 if self.gemma else 1e4)
         self.base_locale = m("rope.local.freq_base") or m("rope.freq_base_swa") or 1e4
         self.finestra = m("attention.sliding_window") if self.gemma else None
@@ -76,7 +81,7 @@ class Modello:
         self.tieni = os.environ.get("LLM_ANATOMY_CACHE", "1") != "0"
         self.V, _ = g.tensori["token_embd.weight"][0]
         self.legato = "output.weight" not in g.tensori  # stessa matrice in ingresso e in uscita
-        self.d_ff = g.tensori["blk.0.ffn_gate.weight"][0][0]
+        self.d_ff = g.tensori["blk.0.ffn_gate_exps.weight" if self.esperti else "blk.0.ffn_gate.weight"][0][-2]
         self.n_par = sum(int(np.prod(t[0])) for n, t in g.tensori.items() if not n.startswith(("v.", "mm.")))
 
     def parti(self):
@@ -136,7 +141,7 @@ class Modello:
             freq = freq / self.rope_div
         ang = np.outer(pos, freq)
         c, s = np.cos(ang).astype(np.float32), np.sin(ang).astype(np.float32)
-        if self.arch == "llama":  # coppie vicine: (0,1), (2,3)...
+        if self.arch in ("llama", "granitemoe"):  # coppie vicine: (0,1), (2,3)...
             a, b = x[..., 0::2], x[..., 1::2]
             return np.stack([a * c - b * s, a * s + b * c], -1).reshape(x.shape)
         a, b = x[..., :meta], x[..., meta:]  # coppie lontane: (0, hd/2), (1, hd/2+1)...
@@ -145,6 +150,24 @@ class Modello:
     def _lin(self, x, nome):
         y = x @ self.w(nome + ".weight").T
         return y + self.w(nome + ".bias") if self.ha(nome + ".bias") else y
+
+    def smista(self, h, b):
+        """Router ed esperti (MoE): ogni token passa solo dalle poche MLP scelte per lui.
+
+        h [T, d] -> uscita [T, d], quote [T, esperti] (0 = non scelto), neuroni {esperto: (token, attivazioni)}.
+        """
+        punti = h @ self.w(b + "ffn_gate_inp.weight").T                     # un punteggio per esperto
+        scelti = np.argsort(-punti, -1, kind="stable")[:, :self.attivi]     # i migliori, token per token
+        quote = np.zeros_like(punti)
+        np.put_along_axis(quote, scelti, softmax(np.take_along_axis(punti, scelti, -1)), -1)  # sommano a 1
+        gate, up, down = (self.w(f"{b}ffn_{n}_exps.weight") for n in ("gate", "up", "down"))
+        fuori, neuroni = np.zeros_like(h), {}
+        for e in np.flatnonzero(quote.any(0)):
+            t = np.flatnonzero(quote[:, e])                                 # i token mandati a questo esperto
+            a = silu(h[t] @ gate[e].T) * (h[t] @ up[e].T)
+            fuori[t] += quote[t, e, None] * (a @ down[e].T)
+            neuroni[int(e)] = (t, a)
+        return fuori, quote, neuroni
 
     # --- un layer -----------------------------------------------------------
 
@@ -185,25 +208,31 @@ class Modello:
         post = self.primo(b + "post_attention_norm.weight") if self.gemma else None
         if post:
             attn = self.norma(attn, post)
+        attn = attn * self.scala_res
         if f"{l}.attn" in spenti:
             attn = np.zeros_like(attn)
         meta = x + attn                                           # somma sul residuo
 
-        # 2. MLP: ogni token elabora per conto suo quello che ha raccolto
+        # 2. MLP (o router ed esperti): ogni token elabora per conto suo quello che ha raccolto
         h2 = self.norma(meta, b + "ffn_norm.weight")
-        attiva = gelu if self.gemma else silu
-        neuroni = attiva(self._lin(h2, b + "ffn_gate")) * self._lin(h2, b + "ffn_up")
-        mlp = self._lin(neuroni, b + "ffn_down")
+        quote = None
+        if self.esperti:
+            mlp, quote, neuroni = self.smista(h2, b)
+        else:
+            attiva = gelu if self.gemma else silu
+            neuroni = attiva(self._lin(h2, b + "ffn_gate")) * self._lin(h2, b + "ffn_up")
+            mlp = self._lin(neuroni, b + "ffn_down")
         post2 = self.primo(b + "post_ffw_norm.weight", b + "ffn_post_norm.weight") if self.gemma else None
         if post2:
             mlp = self.norma(mlp, post2)
+        mlp = mlp * self.scala_res
         if f"{l}.mlp" in spenti:
             mlp = np.zeros_like(mlp)
         fuori = meta + mlp
 
         if traccia is not None:
             traccia.update(x=x, h=h, q=q, k=k, q_r=q_r, k_r=kk, v=vv, punteggi=punteggi, pesi=pesi, z=z,
-                           attn=attn, meta=meta, h2=h2, neuroni=neuroni, mlp=mlp, fuori=fuori,
+                           attn=attn, meta=meta, h2=h2, neuroni=neuroni, quote=quote, mlp=mlp, fuori=fuori,
                            post=post, post2=post2)
         return fuori
 
@@ -211,13 +240,13 @@ class Modello:
 
     def embedding(self, ids):
         x = self.w("token_embd.weight")[np.asarray(ids)]
-        return x * np.float32(np.sqrt(self.d)) if self.gemma else x
+        return x * np.float32(self.scala_emb) if self.scala_emb != 1 else x
 
     def logit(self, x):
         """Confronta il vettore finale con la riga di ogni token: un punteggio per token."""
-        return self.norma(x, "output_norm.weight") @ self.U.T
+        return self.norma(x, "output_norm.weight") @ self.U.T / self.scala_logit
 
-    def avanti(self, ids, cache=None, spenti=frozenset(), residui=None, misure=None):
+    def avanti(self, ids, cache=None, spenti=frozenset(), residui=None, misure=None, quote=None):
         """ids -> logit dell'ultimo token. Questo ciclo e' tutto il modello."""
         x = self.embedding(ids)
         if residui is not None:
@@ -229,6 +258,8 @@ class Modello:
                 residui.append(x)
             if misure is not None:
                 misure.append([float(np.linalg.norm(tr[n][-1])) for n in ("x", "attn", "mlp", "fuori")])
+                if quote is not None and tr["quote"] is not None:
+                    quote.append(tr["quote"])
         return self.logit(x[-1])
 
     def nuova_cache(self):

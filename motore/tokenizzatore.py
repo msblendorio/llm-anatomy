@@ -20,6 +20,7 @@ DIVISORI = {
     "llama-bpe": _MODERNO % "{1,3}",
     "llama3": _MODERNO % "{1,3}",
     "smollm": _GPT2 % "",
+    "refact": r"\p{N}|'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?[^\s\p{L}\p{N}]+|\s+(?=\p{N})|\s+(?!\S)|\s+",  # una cifra per volta, senza spazio
     "gpt-2": _GPT2 % "+",
 }
 
@@ -172,6 +173,10 @@ class Tokenizzatore:
         if "<start_of_turn>" in self.id:
             return (sp("<bos><start_of_turn>user\n") + tx(domanda)
                     + sp("<end_of_turn>\n<start_of_turn>model\n"))
+        if "<|start_of_role|>" in self.id:  # Granite 3: spazi e a capo come nel modello pubblicato su Ollama
+            return (sp("<|start_of_role|>system<|end_of_role|>\nKnowledge Cutoff Date: April 2024.\nYou are Granite, developed by IBM. You are a helpful AI assistant.<|end_of_text|>\n"
+                       "<|start_of_role|>user<|end_of_role|>") + tx(domanda)
+                    + sp("<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"))
         if "[INST]" in self.id:
             return sp("<s>[INST]") + tx(domanda) + sp("[/INST]")
         return self.libero(domanda + "\n")

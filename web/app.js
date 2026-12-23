@@ -15,7 +15,7 @@ const MANOPOLE = [
   ['rep', 'Penalità di ripetizione', 1, 2, .05, 'Abbassa i logit dei token comparsi negli ultimi 64. 1 = spenta.'],
   ['seed', 'Seme', 0, 9999, 1, 'Stesso seme e stessi parametri = stesso testo.'],
 ];
-const VIA = [['mappa', 'Architettura'], ['attention', 'Attention Q·K·V'], ['blocco', 'Blocco transformer'], ['layer', 'Tutti i layer'], ['prossimo', 'Prossimo token'], ['sampling', 'Algoritmi di sampling']];
+const VIA = [['mappa', 'Architettura'], ['attention', 'Attention Q·K·V'], ['blocco', 'Blocco transformer'], ['router', 'Router degli esperti'], ['layer', 'Tutti i layer'], ['prossimo', 'Prossimo token'], ['sampling', 'Algoritmi di sampling']];
 const PROVE = [['decisione', 'Decisione'], ['somiglianza', 'Somiglianza'], ['esperimenti', 'Spegni pezzi'], ['conoscenza', 'Che cosa sa'], ['efficienza', 'Efficienza'], ['esercizi', 'Esercizi']];
 const S = { modelli: [], modello: null, raggi: false, modo: 'diretta', domanda: 'Scrivi un racconto breve di qualità letteraria',
   risposta: 'La vecchia casa del faro', ids: null, conf: { ...BASE }, scheda: 'mappa', layer: 0, head: 0, pos: null,
@@ -176,7 +176,8 @@ function popToken(g) {
 const PREVISIONI = ['layer', 'prossimo', 'sampling', 'esperimenti', 'conoscenza', 'efficienza'];
 const embedding = () => !!S.modelli?.find(x => x.nome === S.modello)?.embedding;
 const decisione = () => !!S.modelli?.find(x => x.nome === S.modello)?.decisione; // sceglie fra opzioni date, con un'API sua
-const visibile = k => k === 'decisione' ? decisione() : k === 'somiglianza' ? embedding() : !(embedding() || decisione()) || !PREVISIONI.includes(k);
+const esperti = () => S.raggi && !!S.modelli?.find(x => x.nome === S.modello)?.esperti; // MoE con i calcoli interni visibili
+const visibile = k => k === 'router' ? esperti() : k === 'decisione' ? decisione() : k === 'somiglianza' ? embedding() : !(embedding() || decisione()) || !PREVISIONI.includes(k);
 const VISTE = {};
 function disegna() {
   clearInterval(animazione); animazione = null; chiudiPop();
@@ -195,18 +196,18 @@ function disegna() {
     v.innerHTML = `<h2>Carico ${esc(S.modello)}…</h2><p>${S.raggi ? 'LLM Anatomy apre' : 'Ollama carica in memoria'} ${num(x.gb, 1)} GB di pesi: <b id="secondi">0 s</b>.${x.gb > 15 ? ' Con un modello così grande possono volerci decine di secondi.' : ''}</p>`;
     return;
   }
-  if (['layer', 'attention', 'blocco', 'esperimenti'].includes(S.scheda) && S.modello && !S.raggi) return serveRaggi(v);
+  if (['layer', 'attention', 'blocco', 'router', 'esperimenti'].includes(S.scheda) && S.modello && !S.raggi) return serveRaggi(v);
   if (!S.dati && !['esercizi', 'conoscenza', 'efficienza', 'decisione', 'somiglianza'].includes(S.scheda)) { v.innerHTML = '<p class="nota">In attesa del modello…</p>'; return; }
   VISTE[S.scheda](v);
 }
-const etichettaSpento = k => { const [l, p] = k.split('.'); return `layer ${l} ${p === 'mlp' ? 'MLP' : p === 'attn' ? 'attention' : 'head ' + p.slice(1)}`; };
+const etichettaSpento = k => { const [l, p] = k.split('.'); return `layer ${l} ${p === 'mlp' ? esperti() ? 'esperti' : 'MLP' : p === 'attn' ? 'attention' : 'head ' + p.slice(1)}`; };
 
 function serveRaggi(v) {
   const m = S.modelli.find(x => x.nome === S.modello), pronti = S.modelli.filter(x => x.raggi);
   v.innerHTML = `${S.dati ? `<h2>${esc(S.modello)}${decisione() || embedding() ? '' : ' è caricato in Ollama e pronto'}</h2>
     <p>Con questo modello puoi usare:</p><div class="riga">${[['mappa', 'Architettura'], ['prossimo', 'Prossimo token'], ['sampling', 'Algoritmi di sampling'], ['conoscenza', 'Che cosa sa'], ['decisione', 'Decisione'], ['somiglianza', 'Somiglianza']].filter(x => visibile(x[0])).map(([k, t]) => `<button class="primo" data-vai="${k}">${t}</button>`).join('')}</div>
     <div id="com-e"></div><h3>Perché qui non ci sono i valori calcolati</h3>` : '<h2>Questa scheda ha bisogno dei pesi del modello</h2>'}
-    <p>Ollama restituisce solo i token più probabili, non quello che succede dentro. Per vedere Q, K, V LLM Anatomy apre il file dei pesi con un motore suo, che conosce i transformer classici: Llama, Mistral, SmolLM, Qwen 2 e 3, Gemma 3.</p>
+    <p>Ollama restituisce solo i token più probabili, non quello che succede dentro. Per vedere Q, K, V LLM Anatomy apre il file dei pesi con un motore suo, che conosce i transformer classici: Llama, Mistral, SmolLM, Qwen 2 e 3, Gemma 3, Granite a esperti.</p>
     ${m ? `<p><b>${esc(m.nome)}</b>: ${esc(m.motivo || '')}.</p>` : ''}
     ${pronti.length ? `<h3>Pronti sul tuo computer</h3><div class="riga">${pronti.map(x => `<button data-usa="${esc(x.nome)}">${esc(x.nome)}${x.embedding ? ' (embedding)' : ''}</button>`).join('')}</div>` : ''}
     <h3>Da scaricare con Ollama</h3><p class="nota">Bastano modelli piccoli: il meccanismo è lo stesso dei grandi.</p>
@@ -264,6 +265,7 @@ function noteBlocco(s) { // particolarita' che valgono per tutto il modello
     mem && `<b>Memoria di n-grammi.</b> Nel layer ${mem.strati[0]} una grande tabella riconosce sequenze di token vicini e aggiunge un vettore già pronto: ${mil(s.parti.memoria)} di parametri, consultati e non calcolati.`,
     s.norm_dopo && '<b>Normalizzazione doppia.</b> Attention e MLP vengono normalizzate anche in uscita, prima di sommarsi al residuo.',
     s.conv && `<b>Piccole convoluzioni.</b> Mescolano ogni token con quelli subito accanto: ${s.blocchi.some(b => b.conv_su.includes('q')) ? 'su Q, K e V' : 'su K e V, non su Q'}${s.blocchi.every(b => b.conv_su.length) ? '' : ', solo in alcuni layer'}.${s.blocchi.some(b => b.conv_vettore) ? ' Altre due lavorano sul vettore intero, una per l\'attention e una per gli esperti: non sono disegnate, perché il file non dice in che punto.' : ''}`,
+    s.scala_emb && `<b>Fattori di scala fissi.</b> Gli embedding vengono moltiplicati per ${num(s.scala_emb, 0)}; ciò che attention ed esperti sommano al residuo viene moltiplicato per ${num(s.scala_res)}.`,
     /^gemma/.test(s.arch) && `<b>Embedding ingranditi.</b> Prima del primo blocco ogni embedding viene moltiplicato per √${num(s.d, 0)}.`,
     { rope: '<b>Posizione.</b> Entra nell\'attention ruotando Q e K (RoPE).', relativa: '<b>Posizione.</b> Un punteggio imparato per ogni distanza fra due token, al posto di RoPE.', sommata: '<b>Posizione.</b> Un vettore imparato per ogni posizione, sommato all\'embedding.', nessuna: '<b>Posizione.</b> L\'attention completa non riceve la posizione dei token (NoPE).' }[s.posizione],
     s.finestra && !tipiDi(s, 'mix').includes('finestra') && `<b>Finestra.</b> La configurazione cita una finestra di ${num(s.finestra, 0)} token, senza dire in quali layer.`,
@@ -358,7 +360,7 @@ function dentroMix(s, b) { // Q, K, V e come si incontrano
     o.push(lin(`M${q} ${yq}V${y - 14}`), lin(`M${k} ${yk}V${y - 14}`)); y -= 14;
     largo(xm, 258, 'Q · K', scelta ? 'solo con i token scelti' : 'ogni token confrontato con gli altri', 'att'); su(xm);
     if (s.posizione === 'relativa') { largo(xm, 258, '+ punteggio della distanza', '', 'norm'); su(xm); }
-    largo(xm, 258, 'Scala', S.raggi && s.hd ? `diviso √${s.hd}` : '', 'norm'); su(xm);
+    largo(xm, 258, 'Scala', s.scala ? `diviso ${num(1 / s.scala, 0)}` : S.raggi && s.hd ? `diviso √${s.hd}` : '', 'norm'); su(xm);
     if (s.causale) { largo(xm, 258, 'Maschera', b.mix === 'finestra' ? `niente futuro, solo gli ultimi ${num(s.finestra, 0)}` : 'niente futuro', 'norm'); su(xm); }
     largo(xm, 258, 'Softmax', 'i punteggi diventano pesi: somma 100%', 'att');
     o.push(lin(`M${xm} ${y}V${y - 14}`), lin(`M${v} ${yv}V${y - 14}`)); y -= 14;
@@ -394,7 +396,7 @@ function dentroFfn(s, b) {
     if (E.comune) { su(); largo(cx, 290, '+ esperto comune', 'acceso per ogni token', 'esp'); }
     su(); o.push(`<text x="${cx}" y="${y - 5}" class="s">al residuo</text>`);
     const alto = tela(W, -y + 16, o.join(''), 'Interno degli esperti'); o.length = 0; y = -8;
-    return alto + (b.scorciatoia ? '<p class="nota">Gli esperti hanno anche un secondo ingresso (nel file: shortcut_moe). Non è disegnato: il file non dice da dove legge.</p>' : '') + '<p><b>Dentro ogni esperto: una piccola MLP</b></p>' + rete(false);
+    return alto + `<p class="nota">Gli esperti accesi nel disegno sono un esempio. ${esperti() ? '<button class="link" data-vai="router">Guarda quelli scelti davvero per la tua frase</button>' : 'Per vedere le scelte vere servono i calcoli interni: prova <code>granite3.1-moe:1b</code>, scheda Router.'}</p>` + (b.scorciatoia ? '<p class="nota">Gli esperti hanno anche un secondo ingresso (nel file: shortcut_moe). Non è disegnato: il file non dice da dove legge.</p>' : '') + '<p><b>Dentro ogni esperto: una piccola MLP</b></p>' + rete(false);
   }
   return rete(true);
   function rete(intera) {
@@ -671,8 +673,35 @@ VISTE.layer = async v => {
     <tbody>${d.griglia.map((r, l) => `<tr><th>${l ? 'layer ' + (l - 1) : 'ingresso'}</th>${r.map(([i, p], k) => `<td><button data-cella="${Math.max(0, l - 1)},${d.pos[k]}" style="background:color-mix(in srgb,var(--acc) ${Math.round(4 + p * 96)}%,var(--piano));color:${p > .55 ? 'var(--su-acc)' : 'inherit'}" title="${esc(vedi(nome(i)))} ${pct(p)}">${esc(vedi(nome(i)))}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="nota">${ids.length > d.pos.length ? `Ultime ${d.pos.length} posizioni. ` : ''}Clic su una casella per aprire quel layer e quel token.</p>
     <h3>Chi scrive di più, layer per layer</h3><p>Lunghezza di ciò che attention e MLP sommano al vettore dell'ultimo token, e posto in classifica della previsione finale in quel punto.</p>
-    <div class="scx"><table><thead><tr><th>Layer</th><th style="width:28%">Attention</th><th style="width:28%">MLP</th><th>Lunghezza del residuo</th><th>Prob. di <code>${esc(vedi(nome(d.finale)))}</code></th><th>Posto</th></tr></thead><tbody>
+    <div class="scx"><table><thead><tr><th>Layer</th><th style="width:28%">Attention</th><th style="width:28%">${esperti() ? 'Esperti' : 'MLP'}</th><th>Lunghezza del residuo</th><th>Prob. di <code>${esc(vedi(nome(d.finale)))}</code></th><th>Posto</th></tr></thead><tbody>
     ${S.dati.misure.map((m, l) => `<tr><td>${l}</td>${[m[1], m[2]].map((x, k) => `<td><div class="barra p-${k ? 'mlp' : 'att'}" title="${num(x)}"><i style="width:${x / mx * 100}%"></i></div></td>`).join('')}<td class="n">${num(m[3], 1)}</td><td class="n">${pct(d.strada[l + 1][0])}</td><td class="n">${num(d.strada[l + 1][1], 0)}°</td></tr>`).join('')}</tbody></table></div>`;
+};
+
+/* ---------- router dei modelli a esperti ---------- */
+const RIGHE_R = 40; // ultimi token mostrati nella mappa
+VISTE.router = async v => {
+  const pos = posiz(), d = await carica(v, 'router'); if (!d) return;
+  const c = S.dati.scheda, ids = S.dati.ids, [L, T, n] = d.quote.f, q = vettore(d.quote), l = Math.min(S.layer, L - 1), pari = c.attivi / n;
+  const riga = (la, t) => q.subarray((la * T + t) * n, (la * T + t + 1) * n), mio = riga(l, pos);
+  const scelti = [...mio.keys()].filter(e => mio[e] > 0).sort((a, b) => mio[b] - mio[a]);
+  const usi = Array.from({ length: n }, (_, e) => { let k = 0; for (let t = 0; t < T; t++) k += q[(l * T + t) * n + e] > 0; return k / T; });
+  const ordine = [...usi.keys()].sort((a, b) => usi[b] - usi[a]), fermi = usi.filter(x => !x).length;
+  const cella = (x, e) => `<td title="esperto ${e}: ${x ? pct(x) : 'non scelto'}" style="${x ? `background:color-mix(in srgb,var(--tinta) ${Math.round(18 + Math.min(1, x * 2) * 82)}%,var(--piano))` : ''}"></td>`;
+  const mappaR = (nome, righe) => `<div class="scx"><table class="esperti"><caption>${nome}</caption><thead><tr><th></th>${usi.map((_, e) => `<th scope="col">${e}</th>`).join('')}</tr></thead><tbody>${righe.map(([testa, r, sel]) => `<tr class="${sel ? 'sel' : ''}"><th scope="row">${testa}</th>${[...r].map(cella).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const barre = (l, x, mx) => l.map(e => `<div class="riga-e"><span>esperto ${e}</span><div class="barra"><i style="width:${x[e] / mx * 100}%"></i></div><b class="mono">${pct(x[e])}</b></div>`).join('');
+  const da = Math.max(0, T - RIGHE_R), tok = t => esc(vedi(nome(ids[t])));
+  v.innerHTML = `<h2>Il router: chi lavora su ogni token</h2>
+    <p>In questo modello ogni layer ha <b>${n} esperti</b>, cioè ${n} piccole MLP. Il router dà un punteggio a tutti, <b>accende i ${c.attivi} più alti</b> e trasforma i loro punteggi in pesi che sommano a 100%. Gli altri non fanno nessun conto: per questo un modello a esperti è più veloce di quanto direbbe la sua dimensione.</p>
+    ${manLayer()}${S.spenti.has(l + '.mlp') ? '<p class="nota">Gli esperti di questo layer sono spenti: il router sceglie, ma la loro uscita viene azzerata.</p>' : ''}
+    <h3>1. Gli esperti scelti per ogni token</h3><p class="nota">Ogni riga è un token${da ? ` (gli ultimi ${RIGHE_R} di ${T})` : ''}, ogni colonna un esperto. Casella vuota = spento; più è scura, più conta. Clic su un token per seguirlo.</p>
+    ${mappaR(`Layer ${l}`, Array.from({ length: T - da }, (_, i) => da + i).map(t => [`<button data-pos="${t}" title="posizione ${t}">${tok(t)}</button>`, riga(l, t), t === pos]))}
+    <div class="due"><div><h3>2. Il token <code>${tok(pos)}</code></h3><p class="nota">I ${scelti.length} esperti accesi nel layer ${l} e quanto pesa ognuno.</p>${barre(scelti, mio, mio[scelti[0]])}</div>
+    <div><h3>3. Chi lavora di più</h3><p class="nota">Su quanti dei ${T} token viene acceso ogni esperto, nel layer ${l}. Se si dividessero il lavoro in parti uguali sarebbe ${pct(pari)} per tutti.</p>${barre(ordine.slice(0, 8), usi, 1)}
+      <p class="nota">${fermi === 1 ? 'Un esperto non è mai stato acceso.' : fermi ? `${fermi} esperti su ${n} non sono mai stati accesi.` : 'Tutti gli esperti sono stati accesi almeno una volta.'} Con testi corti è normale che il lavoro sia diviso in modo irregolare.</p></div></div>
+    <h3>4. Lo stesso token, layer per layer</h3><p class="nota">Il percorso di <code>${tok(pos)}</code> attraverso il modello. Lo stesso numero in due layer diversi indica due esperti diversi: ogni layer ha i suoi. Clic su un layer per aprirlo.</p>
+    ${mappaR(`Token in posizione ${pos}`, Array.from({ length: L }, (_, la) => [`<button data-lay="${la}">layer ${la}</button>`, riga(la, pos), la === l]))}
+    <p>Gli esperti non hanno un mestiere assegnato: si dividono il lavoro da soli durante l'addestramento, spesso in base a tipi di parole o di segni più che ad argomenti. Prova a scrivere numeri, codice o un'altra lingua e guarda quali colonne si accendono.</p>
+    ${codice('smista')}`;
 };
 
 let A = null;
@@ -693,7 +722,7 @@ VISTE.attention = async v => {
     <h3>2. Scegli il token che guarda</h3>${scegliToken(pos)}
     <div class="due"><div><h3>Matrice dei pesi · head ${d.head}</h3><p class="nota">Riga = token che guarda, colonna = token guardato. Il triangolo vuoto è il futuro, vietato dalla maschera causale. Clic per scegliere.</p>
       <div class="scx"><canvas id="matrice" style="cursor:crosshair"></canvas></div></div>
-    <div><h3>Dove guarda <code>${esc(vedi(nome(ids[pos])))}</code></h3><div class="chiavi"><table><thead><tr><th>Token</th><th>Q·K/√d</th><th>Peso</th><th></th><th title="lunghezza del vettore V">|V|</th></tr></thead><tbody>
+    <div><h3>Dove guarda <code>${esc(vedi(nome(ids[pos])))}</code></h3><div class="chiavi"><table><thead><tr><th>Token</th><th title="prodotto fra Q e K, già moltiplicato per la scala">Q·K scalato</th><th>Peso</th><th></th><th title="lunghezza del vettore V">|V|</th></tr></thead><tbody>
       ${[...riga].slice(0, pos + 1).map((w, j) => `<tr data-k="${j}"><td class="tok">${esc(vedi(nome(ids[j])))}</td><td class="n">${num(A.punti[j])}</td><td class="n">${pct(w)}</td><td style="width:35%"><div class="barra"><i style="width:${w * 100}%"></i></div></td><td class="n">${num(nv(j), 1)}</td></tr>`).join('')}</tbody></table></div></div></div>
     <h3>3. Il conto, con i numeri veri</h3><p class="nota">Ogni strisciolina è un vettore: petrolio positivo, ruggine negativo.</p>
     ${vet('s-x', `x · ingresso normalizzato`, 'd=' + c.d)}
@@ -716,7 +745,7 @@ function coppia() {
   const prod = A.q_r.map((x, i) => x * k[i]), som = prod.reduce((a, b) => a + b, 0);
   $('#coppia').innerHTML = `<p>Confronto fra <code>${esc(vedi(nome(ids[d.pos])))}</code> e <code>${esc(vedi(nome(ids[j])))}</code> <span class="nota">(scegli un'altra riga nella tabella sopra)</span></p>
     ${vet('s-k', `K = x · W<sub>K</sub>, ${S.strutture[S.modello]?.qk_norm ? 'normalizzato, ' : ''}dopo RoPE`, 'posizione ' + j, 'k')}${vet('s-p', 'Q × K, dimensione per dimensione', 'somma ' + num(som))}
-    <p class="mono">${num(som)} × ${num(d.scala, 4)} (cioè 1/√${num(1 / d.scala ** 2, 0)}) = ${num(som * d.scala)} → softmax → ${pct(A.pesi[d.pos * A.T + j])}</p>${vet('s-v', `V = x · W<sub>V</sub>`, 'pesato ' + pct(A.pesi[d.pos * A.T + j]), 'v')}`;
+    <p class="mono">${num(som)} × ${num(d.scala, 4)} (cioè 1/${S.strutture[S.modello]?.scala ? num(1 / d.scala, 0) : '√' + num(1 / d.scala ** 2, 0)}) = ${num(som * d.scala)} → softmax → ${pct(A.pesi[d.pos * A.T + j])}</p>${vet('s-v', `V = x · W<sub>V</sub>`, 'pesato ' + pct(A.pesi[d.pos * A.T + j]), 'v')}`;
   striscia($('#s-k'), k); striscia($('#s-p'), prod); striscia($('#s-v'), val);
 }
 
@@ -735,10 +764,10 @@ VISTE.blocco = async v => {
     ${st('attn', 'Uscita dell\'attention', `${c.H} head raccolgono informazioni dai token precedenti; W<sub>O</sub> le ricombina${gem}. <button class="link" data-vai="attention">Apri Q·K·V</button>`)}
     <div class="freccia">↓ + si somma al residuo, non lo sostituisce</div>
     ${st('meta', 'Residuo dopo l\'attention', 'Il token ora contiene anche il contesto che ha raccolto.', 1)}
-    <div class="freccia">↓ una copia va alla MLP</div>
+    <div class="freccia">↓ una copia va ${c.esperti ? 'al router e agli esperti' : 'alla MLP'}</div>
     ${st('h2', 'RMSNorm', 'Di nuovo normalizzato.')}
-    ${st('mlp', 'Uscita della MLP', `Da ${num(c.d, 0)} a ${num(c.d_ff, 0)} neuroni e ritorno${gem}: <code>W_down · (${c.attivazione}(W_gate·x) × W_up·x)</code>. Lavora su ogni token da solo. Il ${pct(d.accesi)} dei neuroni supera un decimo del più acceso.`)}
-    <details><summary>I neuroni che pesano di più su questo token</summary><table><thead><tr><th>Neurone</th><th>Attivazione</th><th>Peso</th>${embedding() ? '' : '<th>Spinge verso</th>'}</tr></thead><tbody>${d.neuroni.map(x => `<tr><td class="n">${x.i}</td><td class="n">${num(x.a)}</td><td class="n">${num(x.p)}</td>${embedding() ? '' : `<td>${gett(x.tok)}</td>`}</tr>`).join('')}</tbody></table></details>
+    ${c.esperti ? st('mlp', 'Uscita degli esperti', `Il router sceglie ${c.attivi} esperti su ${c.esperti}, ognuno una piccola MLP da ${num(c.d, 0)} a ${num(c.d_ff, 0)} neuroni e ritorno; le uscite si sommano secondo i pesi del router. Lavora su ogni token da solo. <button class="link" data-vai="router">Apri il router</button>`) : st('mlp', 'Uscita della MLP', `Da ${num(c.d, 0)} a ${num(c.d_ff, 0)} neuroni e ritorno${gem}: <code>W_down · (${c.attivazione}(W_gate·x) × W_up·x)</code>. Lavora su ogni token da solo. Il ${pct(d.accesi)} dei neuroni supera un decimo del più acceso.`)}
+    <details><summary>I neuroni che pesano di più su questo token</summary><table><thead><tr><th>${c.esperti ? 'Esperto · neurone' : 'Neurone'}</th><th>Attivazione</th><th>Peso</th>${embedding() ? '' : '<th>Spinge verso</th>'}</tr></thead><tbody>${d.neuroni.map(x => `<tr><td class="n">${x.i}</td><td class="n">${num(x.a)}</td><td class="n">${num(x.p)}</td>${embedding() ? '' : `<td>${gett(x.tok)}</td>`}</tr>`).join('')}</tbody></table></details>
     <div class="freccia">↓ + si somma al residuo</div>
     ${st('fuori', 'Residuo in uscita', d.layer < c.L - 1 ? `Entra nel layer ${d.layer + 1}.` : embedding() ? 'Era l\'ultimo layer: ora RMSNorm, poi un solo vettore per tutto il testo.' : `Era l'ultimo layer: ora RMSNorm e confronto con le ${num(c.V, 0)} righe del vocabolario danno i logit${c.legato ? ' (è la stessa matrice degli embedding)' : ''}.`, 1)}</div>
     ${embedding() ? '' : `<h3>Il ciclo esterno e la KV cache</h3>
@@ -767,7 +796,7 @@ VISTE.esperimenti = v => {
       <p>Ora il primo è <code>${esc(vedi(nome(b.ord[0])))}</code> (${pct(b.p[0])}). Distanza fra le due distribuzioni (KL): <b>${num(kl, 3)}</b>; zero vuol dire nessun effetto.</p>`;
   }
   v.innerHTML = `<h2>Spegni pezzi del modello</h2><p>Azzera l'uscita di una head, di tutta l'attention o della MLP di un layer e guarda come cambia la previsione. È così che si scopre a che cosa serve un componente. Una head può contare molto in una frase e niente in un'altra.</p>
-    <div class="due"><div class="scx"><table class="abl"><thead><tr><th></th><th></th><th></th><th colspan="${c.H}">Head</th></tr></thead><tbody>${Array.from({ length: c.L }, (_, l) => `<tr><th>${l}</th><td class="l"><button class="p-att ${on(l + '.attn')}" data-spegni="${l}.attn" aria-label="attention layer ${l}">Attn</button></td><td class="l"><button class="p-mlp ${on(l + '.mlp')}" data-spegni="${l}.mlp" aria-label="MLP layer ${l}">MLP</button></td>${Array.from({ length: c.H }, (_, h) => `<td><button class="${on(`${l}.h${h}`)}" data-spegni="${l}.h${h}" aria-label="head ${h} layer ${l}">${h}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="due"><div class="scx"><table class="abl"><thead><tr><th></th><th></th><th></th><th colspan="${c.H}">Head</th></tr></thead><tbody>${Array.from({ length: c.L }, (_, l) => `<tr><th>${l}</th><td class="l"><button class="p-att ${on(l + '.attn')}" data-spegni="${l}.attn" aria-label="attention layer ${l}">Attn</button></td><td class="l"><button class="p-mlp ${on(l + '.mlp')}" data-spegni="${l}.mlp" aria-label="${c.esperti ? 'esperti' : 'MLP'} layer ${l}">${c.esperti ? 'Esp' : 'MLP'}</button></td>${Array.from({ length: c.H }, (_, h) => `<td><button class="${on(`${l}.h${h}`)}" data-spegni="${l}.h${h}" aria-label="head ${h} layer ${l}">${h}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <div><h3 style="margin-top:0">Effetto sul prossimo token</h3><p class="nota">Temperatura 1, nessun filtro.</p>${conf}</div></div>`;
 };
 
@@ -954,12 +983,13 @@ const ESERCIZI = [
   ['A caccia della head che copia', 'Una sequenza si ripete. Cerca, di solito dai layer centrali in poi, una head in cui l\'ultimo token guarda quello che la volta prima veniva subito dopo. Si chiama induction head.', { scheda: 'attention', modo: 'libero', domanda: 'gatto luna treno pane gatto luna treno', risposta: '', raggi: 1 }],
   ['Il token parcheggio', 'Con qualsiasi frase, guarda quante head puntano quasi tutto il peso sul primissimo token. È dove una head guarda quando non ha niente da fare. Controlla la lunghezza del suo V.', { scheda: 'attention', raggi: 1 }],
   ['Verifica un conto a mano', 'Nella tabella dell\'attention prendi due punteggi, calcola e<sup>a</sup>/e<sup>b</sup> e confrontalo col rapporto fra i due pesi. Devono coincidere: è la softmax.', { scheda: 'attention', raggi: 1 }],
+  ['Esperti e tipi di parole', 'La frase mescola parole, numeri e codice. Cambia layer e cerca una colonna che si accende quasi solo per un tipo di token. Succede in tutti i layer?', { scheda: 'router', modo: 'libero', domanda: 'Il gatto dorme. 12 + 30 = 42. def somma(a, b): return a + b', risposta: '' }],
   ['Togli un pezzo', 'Spegni la MLP del layer 0, poi quella di un layer centrale. Quale fa più danni? Poi prova con una sola head.', { scheda: 'esperimenti', raggi: 1 }],
 ];
 VISTE.esercizi = v => { v.innerHTML = `<h2>Esercizi</h2><p>Ognuno prepara LLM Anatomy e ti porta nella scheda giusta. Non c'è la soluzione: c'è qualcosa da osservare.</p>${ESERCIZI.map((e, i) => [...e, i]).filter(e => visibile(e[2].scheda)).map(([t, x, , i], n) => `<div class="es"><h3>${n + 1}. ${t}</h3><p>${x}</p><button data-es="${i}">Prepara l'esercizio</button></div>`).join('')}`; };
 
 let CODICE = null;
-const codice = k => `<details><summary>${{ layer: 'Il codice di un layer, quello che sta girando', avanti: 'Il codice del ciclo sui layer', filtra: 'Il codice del campionamento' }[k]}</summary><pre><code>${esc(CODICE?.[k] || '')}</code></pre></details>`;
+const codice = k => `<details><summary>${{ layer: 'Il codice di un layer, quello che sta girando', smista: 'Il codice del router e degli esperti', avanti: 'Il codice del ciclo sui layer', filtra: 'Il codice del campionamento' }[k]}</summary><pre><code>${esc(CODICE?.[k] || '')}</code></pre></details>`;
 
 /* ---------- comandi ---------- */
 function manopole() {
@@ -1029,6 +1059,7 @@ document.addEventListener('click', async e => {
   const D = b.dataset;
   if (D.s) vai(D.s);
   else if (D.strato) { S.layer = +D.strato; vai(D.scheda || 'blocco'); }
+  else if (D.lay) { S.layer = +D.lay; rifai(); }
   else if (D.tipoD) { S.dec.tipo = D.tipoD; S.dec.errore = null; disegna(); $(`[data-tipo-d=${D.tipoD}]`).focus(); }
   else if (D.blocco) { S.blocco = +D.blocco; disegnaSchema(S.strutture[S.modello]); }
   else if (D.nodo) { S.nodo = D.nodo; disegnaSchema(S.strutture[S.modello]); $(`[data-nodo="${D.nodo}"]`)?.focus({ preventScroll: true }); }

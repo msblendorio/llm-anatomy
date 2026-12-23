@@ -33,7 +33,7 @@ nav button[aria-selected=true]::after{background:var(--tinta);box-shadow:0 0 0 3
 :root{--tinta:var(--acc)}
 [data-s=mappa],[data-sch=mappa]{--tinta:var(--tok)}[data-s=attention],[data-sch=attention]{--tinta:var(--att)}[data-s=blocco],[data-sch=blocco]{--tinta:var(--mlp)}
 [data-s=prossimo],[data-sch=prossimo],[data-s=sampling],[data-sch=sampling]{--tinta:var(--usc)}
-[data-s=esperimenti],[data-sch=esperimenti]{--tinta:var(--caldo)}[data-s=conoscenza],[data-sch=conoscenza]{--tinta:var(--k)}[data-s=efficienza],[data-sch=efficienza]{--tinta:var(--q)}[data-s=decisione],[data-sch=decisione],[data-s=somiglianza],[data-sch=somiglianza]{--tinta:var(--usc)}[data-s=esercizi],[data-sch=esercizi]{--tinta:var(--tok)}
+[data-s=esperimenti],[data-sch=esperimenti]{--tinta:var(--caldo)}[data-s=conoscenza],[data-sch=conoscenza]{--tinta:var(--k)}[data-s=efficienza],[data-sch=efficienza],[data-s=router],[data-sch=router]{--tinta:var(--q)}[data-s=decisione],[data-sch=decisione],[data-s=somiglianza],[data-sch=somiglianza]{--tinta:var(--usc)}[data-s=esercizi],[data-sch=esercizi]{--tinta:var(--tok)}
 #vista h2{border-left:6px solid var(--tinta);padding-left:12px}
 .p-tok{--tinta:var(--tok)}.p-att{--tinta:var(--att)}.p-mlp{--tinta:var(--mlp)}.p-usc{--tinta:var(--usc)}.p-lin{--tinta:var(--k)}.p-esp{--tinta:var(--q)}.p-fin{--tinta:color-mix(in srgb,var(--att) 55%,var(--piano))}.p-res{--tinta:var(--acc)}.p-norm{--tinta:var(--tenue)}
 .p-q{--tinta:var(--q)}.p-k{--tinta:var(--k)}.p-v{--tinta:var(--v)}
@@ -131,3 +131,10 @@ code{font-family:var(--mono);font-size:.92em;background:color-mix(in srgb,var(--
 .es{border-top:1px solid var(--linea);padding:14px 0}.es h3{margin:0 0 4px}
 
 .scelta-d{margin:12px 0}.scelta-d .testa{margin:0}.scelta-d .barra{margin:3px 0;height:10px}
+.esperti{width:auto;border-collapse:separate;border-spacing:2px;margin:6px 0 14px}.esperti caption{text-align:left;font-weight:600;font-size:13px;padding:2px 0}
+.esperti td{width:20px;min-width:20px;height:18px;padding:0;border:0;background:color-mix(in srgb,var(--linea) 45%,transparent);border-radius:2px}
+.esperti th{border:0;padding:0 2px;font:11px var(--mono);color:var(--tenue);text-align:center}
+.esperti th:first-child{position:sticky;left:0;background:var(--fondo);z-index:1;text-align:right}
+.esperti th button{border:0;background:none;padding:0 6px;font:12px var(--mono);white-space:pre;max-width:130px;overflow:hidden;text-overflow:ellipsis;display:block;margin-left:auto;color:var(--testo)}
+.esperti .sel th button{background:var(--acc);color:var(--su-acc);border-radius:3px}
+.riga-e{display:grid;grid-template-columns:84px 1fr 64px;gap:10px;align-items:center;font-size:13.5px}.riga-e .barra{height:10px;margin:4px 0}.riga-e b{text-align:right;font-weight:500}
