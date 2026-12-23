@@ -164,7 +164,10 @@ class Tokenizzatore:
                 ids += sp("<think>\n\n</think>\n\n")  # ragionamento gia' chiuso: risposta diretta
             return ids
         if "<|start_header_id|>" in self.id:
-            return (sp("<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n") + tx(domanda)
+            # da Llama 3.1 (riconoscibile da <|eom_id|>) la chat si apre con questa intestazione di sistema
+            sistema = ("<|start_header_id|>system<|end_header_id|>\n\nCutting Knowledge Date: December 2023\n\n<|eot_id|>"
+                       if "<|eom_id|>" in self.id else "")
+            return (sp(f"<|begin_of_text|>{sistema}<|start_header_id|>user<|end_header_id|>\n\n") + tx(domanda)
                     + sp("<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"))
         if "<start_of_turn>" in self.id:
             return (sp("<bos><start_of_turn>user\n") + tx(domanda)

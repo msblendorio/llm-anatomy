@@ -33,7 +33,7 @@ nav button[aria-selected=true]::after{background:var(--tinta);box-shadow:0 0 0 3
 :root{--tinta:var(--acc)}
 [data-s=mappa],[data-sch=mappa]{--tinta:var(--tok)}[data-s=attention],[data-sch=attention]{--tinta:var(--att)}[data-s=blocco],[data-sch=blocco]{--tinta:var(--mlp)}
 [data-s=prossimo],[data-sch=prossimo],[data-s=sampling],[data-sch=sampling]{--tinta:var(--usc)}
-[data-s=esperimenti],[data-sch=esperimenti]{--tinta:var(--caldo)}[data-s=conoscenza],[data-sch=conoscenza]{--tinta:var(--k)}[data-s=efficienza],[data-sch=efficienza]{--tinta:var(--q)}[data-s=decisione],[data-sch=decisione]{--tinta:var(--usc)}[data-s=esercizi],[data-sch=esercizi]{--tinta:var(--tok)}
+[data-s=esperimenti],[data-sch=esperimenti]{--tinta:var(--caldo)}[data-s=conoscenza],[data-sch=conoscenza]{--tinta:var(--k)}[data-s=efficienza],[data-sch=efficienza]{--tinta:var(--q)}[data-s=decisione],[data-sch=decisione],[data-s=somiglianza],[data-sch=somiglianza]{--tinta:var(--usc)}[data-s=esercizi],[data-sch=esercizi]{--tinta:var(--tok)}
 #vista h2{border-left:6px solid var(--tinta);padding-left:12px}
 .p-tok{--tinta:var(--tok)}.p-att{--tinta:var(--att)}.p-mlp{--tinta:var(--mlp)}.p-usc{--tinta:var(--usc)}.p-lin{--tinta:var(--k)}.p-esp{--tinta:var(--q)}.p-fin{--tinta:color-mix(in srgb,var(--att) 55%,var(--piano))}.p-res{--tinta:var(--acc)}.p-norm{--tinta:var(--tenue)}
 .p-q{--tinta:var(--q)}.p-k{--tinta:var(--k)}.p-v{--tinta:var(--v)}

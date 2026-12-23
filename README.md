@@ -2,65 +2,78 @@
 
 **Come è fatto un modello, pezzo per pezzo.**
 
-Web app locale per studiare come un modello LLM passa dal testo al token successivo: attention (Q, K, V), blocco transformer, layer, logit e sampling. Usa i modelli che hai in Ollama e non manda niente fuori dal computer.
+Una web app locale che mostra l'architettura dei modelli che hai in [Ollama](https://ollama.com): lo schema a blocchi, l'attention, i layer e la scelta di ogni parola. I testi e i modelli restano sul tuo computer.
 
-## Avvio
+## Che cosa serve
 
-```bash
-./avvia.command
-```
+- macOS (sviluppata e provata qui; su Linux dovrebbe funzionare, ma non è stata provata)
+- Python 3.10 o successivo
+- Ollama
 
-Oppure doppio clic su `avvia.command` dal Finder. Il primo avvio crea `.venv` e installa quattro librerie; poi si apre http://127.0.0.1:8420. Ollama deve essere acceso. Con Chrome si apre una finestra dedicata di 1440×900; per un'altra misura: `FINESTRA=1200x800 ./avvia.command`.
+## 1. Installa Ollama e scarica un modello
 
-Per vedere l'interno serve un modello con architettura supportata. Quello consigliato:
+Scarica Ollama da [ollama.com/download](https://ollama.com/download) e aprilo. Poi, dal terminale:
 
 ```bash
 ollama pull qwen3:0.6b
 ```
 
-## Due motori
+È il modello consigliato per iniziare: piccolo, e l'app può mostrarne tutti i calcoli. Altri da provare:
 
-| | Raggi X | Ollama |
+| Modello | Dimensione | Che cosa ha di interessante |
 |---|---|---|
-| Chi fa i conti | `motore/trasformatore.py`, in NumPy | Ollama |
-| Modelli | architetture `llama`, `qwen2`, `qwen3`, `gemma3` | tutti quelli che restituiscono i logprobs |
-| Prossimo token | tutto il vocabolario | i primi 20 |
-| Q, K, V, layer, esperimenti | sì | no: l'API di Ollama non li espone |
+| `qwen3:0.6b` | 523 MB | Il transformer classico: il punto di partenza |
+| `gemma3:1b` | 815 MB | Alterna attention a finestra e completa |
+| `llama3.2:1b` | 1,3 GB | La famiglia Llama |
+| `qwen3-embedding:0.6b` | 639 MB | Embedding: trasforma un testo in un vettore |
+| `tev1:0.8b` | 1,5 GB | Decisionale: sceglie fra opzioni date |
 
-Il motore a raggi X legge, senza modificarlo, il file di pesi scaricato da Ollama. Porta i numeri in float32, quindi occupa circa 4 byte per parametro: un modello da 0,6 miliardi usa 2,4 GB, uno da 4 miliardi 16 GB. Quando cambi modello, quello di prima viene tolto dalla memoria. Calcola su CPU e accetta fino a 1024 token di contesto.
+Comandi utili: `ollama list` elenca i modelli scaricati, `ollama rm nome` ne elimina uno. Il catalogo completo è su [ollama.com/library](https://ollama.com/library).
 
-## Schede
+## 2. Avvia l'app
 
-- **Architettura**: lo schema a blocchi, in stile "Attention Is All You Need", della struttura vera di qualsiasi modello di Ollama, letta dai nomi e dalle forme dei tensori e dalla sua configurazione (`motore/struttura.py`): tipo di ogni layer, esperti, layer ripetuti, parametri. Quello che non viene riconosciuto è segnalato
-- I modelli di embedding e quelli decisionali non scrivono testo: hanno il loro schema d'uscita e le schede sulle previsioni sono nascoste. Con i decisionali c'è la scheda **Decisione**: un testo, una domanda, delle opzioni, e la probabilità di ciascuna. Il menu elenca tutti i modelli di Ollama e si aggiorna da solo
-- **Attention Q·K·V**: matrice di ogni head e il conto completo fra due token, con i numeri veri
-- **Blocco transformer**: il residuo che attraversa norm, attention e MLP; i neuroni che pesano di più; la KV cache
-- **Tutti i layer**: logit lens, cioè che cosa direbbe il modello fermandosi a ogni layer
-- **Prossimo token**: classifica del vocabolario, generazione, alternative di ogni token al passaggio del mouse
-- **Algoritmi di sampling**: effetto di ogni filtro, 1.000 estrazioni, confronto fra algoritmi
-- **Spegni pezzi**: azzera head, attention o MLP e misura l'effetto
-- **Che cosa sa**: come il modello completa una frase con quello che ha imparato (la data o la parola intera, non il singolo token) e, se indichi un seguito atteso, quanto il modello se lo aspetta e in quale layer emerge
-- **Efficienza**: token al secondo in lettura e in scrittura, RAM, LLM Anatomy contro Ollama sullo stesso modello, attesa della prima parola al crescere del testo, effetto della KV cache
-- **Esercizi**: sette percorsi già preparati
-
-## Da dove leggere il codice
-
-`Modello.avanti` in `motore/trasformatore.py` è tutto il ciclo in 15 righe; `Modello.layer` è un blocco. Poi `campionamento.py`, `tokenizzatore.py` e `pesi.py`.
-
-## Limiti da conoscere
-
-- La logit lens è un'approssimazione: i vettori dei primi layer non sono fatti per essere letti così.
-- "Spinge verso" è l'effetto diretto di un pezzo sui logit; ignora quello che passa dai layer successivi.
-- Un peso di attention alto dice dove una head guarda, non perché.
-- Nel tempo di calcolo il motore didattico è più lento di Ollama.
-
-## Opzioni e test
-
-`PORTA=8421 ./avvia.command` cambia porta. `LLM_ANATOMY_CACHE=0` rilegge i pesi a ogni layer: lento, ma con poca RAM.
+Scarica questo progetto (**Code → Download ZIP**, oppure `git clone`), apri il terminale nella sua cartella ed esegui:
 
 ```bash
-python test/test_campionamento.py   # serve node
-python test/test_server.py
-python test/test_struttura.py
-python test/test_riferimento.py     # serve torch e transformers
+bash avvia.command
 ```
+
+Il primo avvio prepara l'ambiente e installa quattro librerie, quindi serve la connessione. Poi si apre la finestra dell'app; se non succede, vai su http://127.0.0.1:8420.
+
+Dalla volta dopo basta un doppio clic su `avvia.command`. Per chiudere, premi `Ctrl+C` nel terminale.
+
+## 3. Scegli un modello
+
+Il menu in alto a sinistra elenca tutti i modelli di Ollama e si aggiorna da solo quando ne scarichi uno nuovo. Il gruppo dice quanto puoi vedere:
+
+| Gruppo | Che cosa vedi |
+|---|---|
+| Calcoli interni visibili | Tutto, con i numeri veri: Q, K, V, ogni layer, ogni head. Llama, Qwen 2 e 3, Gemma 3 in formato GGUF |
+| Solo struttura e previsioni | L'architettura e i 20 token successivi più probabili |
+| Embedding e decisionali | L'architettura e una scheda per provarli |
+
+Comincia dalla scheda **Architettura**, poi segui il percorso di un token nel menu a sinistra.
+
+## Se qualcosa non va
+
+| Problema | Soluzione |
+|---|---|
+| "Ollama non risponde" | Apri Ollama e riprova |
+| "La porta 8420 è occupata" | L'app è forse già aperta. Altrimenti: `PORTA=8421 bash avvia.command` |
+| Il modello è lento o la memoria non basta | Scegline uno più piccolo: con i calcoli interni servono circa 4 GB di RAM per miliardo di parametri |
+| La finestra è troppo grande o piccola | `FINESTRA=1200x800 bash avvia.command` (con Google Chrome) |
+
+## Per chi vuole leggere il codice
+
+- `motore/trasformatore.py`: il transformer in NumPy. `Modello.avanti` è tutto il ciclo, `Modello.layer` un blocco.
+- `motore/struttura.py`: ricava l'architettura dai nomi e dalle forme dei tensori.
+- `server.py` e `web/`: il server locale e la pagina.
+
+```bash
+.venv/bin/python test/test_server.py
+.venv/bin/python test/test_struttura.py
+.venv/bin/python test/test_campionamento.py   # serve Node.js
+.venv/bin/python test/test_riferimento.py     # serve torch e transformers: confronta i calcoli con Hugging Face
+```
+
+Le spiegazioni descrivono la tecnica indicata dai file del modello. Quando un passaggio è dedotto o un pezzo non viene riconosciuto, l'app lo segnala.

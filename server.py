@@ -566,6 +566,8 @@ class Gestore(BaseHTTPRequestHandler):
             f = lambda: self._primi20(r)
         elif azione == "struttura":  # architettura letta dai file: vale per qualsiasi modello
             f = lambda: struttura(r["modello"])
+        elif azione == "somiglia":  # modelli di embedding: quanto si somigliano i testi
+            f = lambda: somiglia(r)
         elif azione == "decidi":  # modelli decisionali: probabilita' di ogni opzione
             f = lambda: decidi(r)
         elif azione == "risorse":
@@ -575,7 +577,7 @@ class Gestore(BaseHTTPRequestHandler):
         else:
             return self._manda({"errore": "non trovato"}, stato=404)
         try:
-            if azione in ("primi20", "risorse", "struttura", "decidi"):
+            if azione in ("primi20", "risorse", "struttura", "decidi", "somiglia"):
                 return self._manda(f())
             with P.lock:
                 d = f()
@@ -655,6 +657,26 @@ def decidi(r):
     valori = [a["noul"], 1 - a["noul"]] if r["tipo"] == "noul" else [p[str(i) if r["tipo"] == "score" else n] for i, n in enumerate(nomi)]
     return {"opzioni": list(zip(nomi, valori)), "confidenza": a.get("confidence"), "punteggio": a.get("score"),
             "letti": uso.get("input_tokens"), "scritti": uso.get("output_tokens"), "ms": round((time.perf_counter() - t) * 1000)}
+
+
+def coseno(v):
+    """Somiglianza fra il primo vettore e ognuno degli altri: 1 = stessa direzione."""
+    v = np.asarray(v, dtype=np.float64)
+    v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
+    return (v[1:] @ v[0]).tolist()
+
+
+def somiglia(r):
+    altri = [x.strip() for x in r.get("altri", "").splitlines() if x.strip()]
+    if not r.get("testo", "").strip() or not altri:
+        raise ValueError("Servono un testo e almeno un altro da confrontare.")
+    if len(altri) > 50:
+        raise ValueError("Al massimo 50 testi da confrontare.")
+    t = time.perf_counter()
+    d = ollama.leggi("/api/embed", {"model": r["modello"], "input": [r["testo"].strip(), *altri], "truncate": False, "keep_alive": "2m"})
+    v = d["embeddings"]
+    return {"testi": sorted(zip(altri, coseno(v)), key=lambda x: -x[1]), "numeri": len(v[0]), "inizio": v[0][:6],
+            "letti": d.get("prompt_eval_count"), "ms": round((time.perf_counter() - t) * 1000)}
 
 
 def apri_finestra(url):

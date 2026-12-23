@@ -16,7 +16,7 @@ const MANOPOLE = [
   ['seed', 'Seme', 0, 9999, 1, 'Stesso seme e stessi parametri = stesso testo.'],
 ];
 const VIA = [['mappa', 'Architettura'], ['attention', 'Attention Q·K·V'], ['blocco', 'Blocco transformer'], ['layer', 'Tutti i layer'], ['prossimo', 'Prossimo token'], ['sampling', 'Algoritmi di sampling']];
-const PROVE = [['decisione', 'Decisione'], ['esperimenti', 'Spegni pezzi'], ['conoscenza', 'Che cosa sa'], ['efficienza', 'Efficienza'], ['esercizi', 'Esercizi']];
+const PROVE = [['decisione', 'Decisione'], ['somiglianza', 'Somiglianza'], ['esperimenti', 'Spegni pezzi'], ['conoscenza', 'Che cosa sa'], ['efficienza', 'Efficienza'], ['esercizi', 'Esercizi']];
 const S = { modelli: [], modello: null, raggi: false, modo: 'diretta', domanda: 'Scrivi un racconto breve di qualità letteraria',
   risposta: 'La vecchia casa del faro', ids: null, conf: { ...BASE }, scheda: 'mappa', layer: 0, head: 0, pos: null,
   spenti: new Set(), dati: null, vocab: [], vocabDi: null, cont: [], cerca: '', filtro: 'tutti', n: 4, max: 64 };
@@ -98,10 +98,10 @@ async function aggiorna() {
       if (conIds && !stop) scriviRisposta(r.testo, S.ids); // un'emoji puo' stare su piu' token: la ricompone il server
       if (S.pos != null && S.pos >= r.ids.length) S.pos = null;
       S.layer = Math.min(S.layer, r.scheda.L - 1); S.head = Math.min(S.head, r.scheda.H - 1);
-      avvisa(embedding() ? `<b>${esc(S.modello)}</b> trasforma un testo in un vettore, non scrive. Le schede sulle previsioni sono nascoste: per vederle scegli un modello che scrive.` : r.scheda.avviso && esc(r.scheda.avviso));
+      avvisa(embedding() ? `<b>${esc(S.modello)}</b> trasforma un testo in un vettore, non scrive. <button class="link" data-vai="somiglianza">Provalo nella scheda Somiglianza</button>. Le schede sulle previsioni sono nascoste.` : r.scheda.avviso && esc(r.scheda.avviso));
     } else if (decisione() || embedding()) {
       d = { ids: null, logit: new Float32Array(0) };
-      avvisa(embedding() ? `<b>${esc(S.modello)}</b> trasforma un testo in un vettore, non scrive. Qui ne vedi la struttura; le schede sulle previsioni sono nascoste.` : `<b>${esc(S.modello)}</b> non scrive: gli dai un testo e delle opzioni, e dà la probabilità di ciascuna. <button class="link" data-vai="decisione">Provalo nella scheda Decisione</button>. Le schede sulle previsioni sono nascoste.`);
+      avvisa(embedding() ? `<b>${esc(S.modello)}</b> trasforma un testo in un vettore, non scrive. <button class="link" data-vai="somiglianza">Provalo nella scheda Somiglianza</button>. Le schede sulle previsioni sono nascoste.` : `<b>${esc(S.modello)}</b> non scrive: gli dai un testo e delle opzioni, e dà la probabilità di ciascuna. <button class="link" data-vai="decisione">Provalo nella scheda Decisione</button>. Le schede sulle previsioni sono nascoste.`);
     } else {
       const r = await api('primi20', richiesta());
       if (io !== giro) return;
@@ -120,7 +120,7 @@ const stato = t => { $('#stato').textContent = t; };
 
 function sinistra() {
   const d = S.dati, c = d?.scheda;
-  $('#scheda').textContent = c ? `${c.arch} · ${c.L} layer · ${c.H} head · d=${c.d} · ${c.quant}` : S.modello && !S.raggi ? embedding() ? 'modello di embedding, solo struttura' : decisione() ? 'modello decisionale, solo struttura' : 'struttura e previsioni, via Ollama' : '';
+  $('#scheda').textContent = c ? `${c.arch} · ${c.L} layer · ${c.H} head · d=${c.d} · ${c.quant}` : S.modello && !S.raggi ? embedding() ? 'modello di embedding, via Ollama' : decisione() ? 'modello decisionale, via Ollama' : 'struttura e previsioni, via Ollama' : '';
   const libero = S.modo === 'libero';
   $('#et-domanda').textContent = libero ? 'Testo da continuare' : 'Domanda';
   $('#et-risposta').textContent = libero ? 'Continuazione fin qui' : 'Risposta fin qui';
@@ -130,7 +130,6 @@ function sinistra() {
       : c?.ragiona ? 'Il ragionamento viene chiuso subito, con un blocco <think></think> vuoto prima del tuo testo.' : 'La domanda viene avvolta nei marcatori di chat del modello.';
   $('#annulla').disabled = !(S.ids ? S.ids.length : S.risposta);
   $('#uno').parentElement.hidden = embedding() || decisione();
-  $('#domanda').closest('section').hidden = embedding() && !S.raggi || decisione(); // caselle che questi modelli non usano
   $('#uno').disabled = !!stop || !d?.logit.length; $('#corri').disabled = !stop && !d?.logit.length;
   $('#ingresso').hidden = !d?.ids;
   if (d?.ids) {
@@ -177,11 +176,12 @@ function popToken(g) {
 const PREVISIONI = ['layer', 'prossimo', 'sampling', 'esperimenti', 'conoscenza', 'efficienza'];
 const embedding = () => !!S.modelli?.find(x => x.nome === S.modello)?.embedding;
 const decisione = () => !!S.modelli?.find(x => x.nome === S.modello)?.decisione; // sceglie fra opzioni date, con un'API sua
-const visibile = k => k === 'decisione' ? decisione() : !(embedding() || decisione()) || !PREVISIONI.includes(k);
+const visibile = k => k === 'decisione' ? decisione() : k === 'somiglianza' ? embedding() : !(embedding() || decisione()) || !PREVISIONI.includes(k);
 const VISTE = {};
 function disegna() {
   clearInterval(animazione); animazione = null; chiudiPop();
   if (!visibile(S.scheda)) S.scheda = 'mappa';
+  $('#domanda').closest('section').hidden = embedding() && !S.raggi || decisione() || S.scheda === 'somiglianza'; // caselle che qui non servono
   const voci = l => l.filter(x => visibile(x[0])).map(([k, t]) => `<button role="tab" data-s="${k}" aria-selected="${S.scheda === k}">${t}</button>`).join('');
   const aFuoco = document.activeElement?.dataset.s;
   $('#schede').innerHTML = `<div class="via"><p class="gr">Il percorso di un token</p>${voci(VIA)}</div><div><p class="gr">Mettilo alla prova</p>${voci(PROVE)}</div>`;
@@ -196,7 +196,7 @@ function disegna() {
     return;
   }
   if (['layer', 'attention', 'blocco', 'esperimenti'].includes(S.scheda) && S.modello && !S.raggi) return serveRaggi(v);
-  if (!S.dati && !['esercizi', 'conoscenza', 'efficienza', 'decisione'].includes(S.scheda)) { v.innerHTML = '<p class="nota">In attesa del modello…</p>'; return; }
+  if (!S.dati && !['esercizi', 'conoscenza', 'efficienza', 'decisione', 'somiglianza'].includes(S.scheda)) { v.innerHTML = '<p class="nota">In attesa del modello…</p>'; return; }
   VISTE[S.scheda](v);
 }
 const etichettaSpento = k => { const [l, p] = k.split('.'); return `layer ${l} ${p === 'mlp' ? 'MLP' : p === 'attn' ? 'attention' : 'head ' + p.slice(1)}`; };
@@ -204,7 +204,7 @@ const etichettaSpento = k => { const [l, p] = k.split('.'); return `layer ${l} $
 function serveRaggi(v) {
   const m = S.modelli.find(x => x.nome === S.modello), pronti = S.modelli.filter(x => x.raggi);
   v.innerHTML = `${S.dati ? `<h2>${esc(S.modello)}${decisione() || embedding() ? '' : ' è caricato in Ollama e pronto'}</h2>
-    <p>Con questo modello puoi usare:</p><div class="riga">${[['mappa', 'Architettura'], ['prossimo', 'Prossimo token'], ['sampling', 'Algoritmi di sampling'], ['conoscenza', 'Che cosa sa'], ['decisione', 'Decisione']].filter(x => visibile(x[0])).map(([k, t]) => `<button class="primo" data-vai="${k}">${t}</button>`).join('')}</div>
+    <p>Con questo modello puoi usare:</p><div class="riga">${[['mappa', 'Architettura'], ['prossimo', 'Prossimo token'], ['sampling', 'Algoritmi di sampling'], ['conoscenza', 'Che cosa sa'], ['decisione', 'Decisione'], ['somiglianza', 'Somiglianza']].filter(x => visibile(x[0])).map(([k, t]) => `<button class="primo" data-vai="${k}">${t}</button>`).join('')}</div>
     <div id="com-e"></div><h3>Perché qui non ci sono i valori calcolati</h3>` : '<h2>Questa scheda ha bisogno dei pesi del modello</h2>'}
     <p>Ollama restituisce solo i token più probabili, non quello che succede dentro. Per vedere Q, K, V LLM Anatomy apre il file dei pesi con un motore suo, che conosce i transformer classici: Llama, Mistral, SmolLM, Qwen 2 e 3, Gemma 3.</p>
     ${m ? `<p><b>${esc(m.nome)}</b>: ${esc(m.motivo || '')}.</p>` : ''}
@@ -791,6 +791,35 @@ async function decidi() {
   x.esito = esito; x.errore = errore; mostraDec();
 }
 
+/* ---------- modelli di embedding: testi simili, vettori vicini ---------- */
+S.som = { testo: 'Come faccio a riavere i miei soldi?', altri: 'Per ottenere un rimborso compila il modulo entro 30 giorni\nIl negozio è aperto dalle 9 alle 18\nLa consegna richiede due giorni lavorativi\nI gatti dormono fino a sedici ore al giorno' };
+const chiaveSom = () => JSON.stringify([S.modello, S.som.testo, S.som.altri]);
+VISTE.somiglianza = v => {
+  const x = S.som;
+  v.innerHTML = `<h2>Trova i testi che si somigliano</h2><p>Il modello trasforma ogni testo in un vettore. Testi con un significato vicino danno vettori che puntano quasi nella stessa direzione, <b>anche se non hanno parole in comune</b>. È così che funziona la ricerca per significato.</p>
+    <div class="due"><div><label for="so-testo"><b>Testo di partenza</b></label><textarea id="so-testo" data-so="testo" rows="2">${esc(x.testo)}</textarea>
+      <label for="so-altri"><b>Testi da confrontare</b> <span class="nota">Uno per riga.</span></label><textarea id="so-altri" data-so="altri" rows="7">${esc(x.altri)}</textarea></div>
+    <div id="esito-so" aria-live="polite"></div></div>`;
+  mostraSom(); if (x.di !== chiaveSom()) somiglia();
+};
+function mostraSom() {
+  const el = $('#esito-so'), x = S.som, e = x.esito; if (!el) return;
+  if (x.errore) { el.innerHTML = `<p class="avviso">${esc(x.errore)}</p>`; return; }
+  if (!e || x.di !== chiaveSom()) { el.innerHTML = '<p class="nota">Calcolo…</p>'; return; }
+  el.innerHTML = `<div class="p-usc"><span class="nota">Dal più simile al meno simile</span>
+    ${e.testi.map(([t, c]) => `<div class="scelta-d"><div class="testa" style="flex-wrap:nowrap"><span>${esc(t)}</span><span class="mono">${num(c, 3)}</span></div><div class="barra"><i style="width:${Math.max(0, c) * 100}%"></i></div></div>`).join('')}
+    <p class="nota">Il numero è la somiglianza del coseno: 1 vuol dire stessa direzione, 0 nessuna relazione. Conta l'ordine più del valore, e i valori di modelli diversi non si confrontano.</p>
+    <p class="nota">Il testo di partenza è diventato ${num(e.numeri, 0)} numeri: <span class="mono">${e.inizio.map(n => num(n, 3)).join(' · ')} …</span></p>
+    <p class="nota">Token letti: ${num(e.letti, 0)} · ${num(e.ms, 0)} ms, con Ollama. I testi entrano così come sono. Se l'ordine ti sembra sbagliato, può essere la lingua: alcuni modelli, come nomic-embed-text v1.5, conoscono bene solo l'inglese. Altri rendono meglio con un prefisso, indicato nella loro pagina.</p></div>`;
+}
+async function somiglia() {
+  const x = S.som, di = x.di = chiaveSom(); x.esito = x.errore = null; mostraSom();
+  let esito = null, errore = null;
+  try { esito = await api('somiglia', { modello: S.modello, testo: x.testo, altri: x.altri }); } catch (e) { errore = e.message; }
+  if (x.di !== di || chiaveSom() !== di) return; // superata da una modifica
+  x.esito = esito; x.errore = errore; mostraSom();
+}
+
 const FATTI = [['Umberto Eco è nato ad Alessandria nel ', '1932'], ['La capitale dell\'Australia è', ' Canberra'], ['Ermenegildo Brustolazzi è nato a Frascati nel ', '1932']];
 S.sonde = FATTI.map(([inizio, atteso]) => ({ inizio, atteso }));
 VISTE.conoscenza = v => {
@@ -930,6 +959,9 @@ document.addEventListener('input', e => {
     S.conf[t.dataset.m] = Math.max(+t.min, Math.min(+t.max, x));
     document.querySelectorAll(`[data-m="${t.dataset.m}"]`).forEach(o => { if (o !== t) o.value = S.conf[t.dataset.m]; });
     cancelAnimationFrame(quadro); quadro = requestAnimationFrame(S.scheda === 'sampling' ? passi : classifica);
+  } else if (t.dataset.so) {
+    S.som[t.dataset.so] = t.value; S.som.errore = null; mostraSom();
+    clearTimeout(S.som.timer); S.som.timer = setTimeout(somiglia, 500);
   } else if (t.dataset.d) {
     (t.dataset.d === 'testo' ? S.dec : S.dec[S.dec.tipo])[t.dataset.d] = t.value; S.dec.errore = null; mostraDec();
     clearTimeout(S.dec.timer); S.dec.timer = setTimeout(decidi, 500);
@@ -1087,7 +1119,7 @@ async function modelli() {
   S.firmaModelli = firma; S.modelli = d.modelli; S.consigliati = d.consigliati;
   const g = (t, l) => l.length ? `<optgroup label="${t}">${l.map(m => `<option value="${esc(m.nome)}">${esc(m.nome)}</option>`).join('')}</optgroup>` : '';
   $('#modello').innerHTML = g('Calcoli interni visibili', d.modelli.filter(m => m.raggi)) + g('Solo struttura e previsioni', d.modelli.filter(m => !m.raggi && !m.embedding && !m.decisione))
-    + g('Solo struttura (non scrivono testo)', d.modelli.filter(m => !m.raggi && (m.embedding || m.decisione)));
+    + g('Embedding e decisionali (non scrivono)', d.modelli.filter(m => !m.raggi && (m.embedding || m.decisione)));
   $('#modello').value = S.modello || '';
 }
 function primoModello() {

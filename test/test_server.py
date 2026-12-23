@@ -26,3 +26,8 @@ for male in (("choice", "Q", "sola"), ("choice", "Q", "a\na"), ("choice", " ", "
         continue
     raise AssertionError(male)
 print("OK decisioni")
+
+from server import coseno  # noqa: E402
+c = coseno([[2, 0], [5, 0], [0, 3], [-1, 0], [1, 1], [0, 0]])
+assert all(abs(a - b) < 1e-9 for a, b in zip(c, [1, 0, -1, .5 ** .5, 0])), c
+print("OK somiglianza")
