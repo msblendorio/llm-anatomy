@@ -73,7 +73,7 @@ class Modello:
         if self.gemma and self.rope_div is None and self.L >= 34:
             self.rope_div = 8.0
         self._w = {}
-        self.tieni = os.environ.get("LLM_GYM_CACHE", "1") != "0"
+        self.tieni = os.environ.get("LLM_ANATOMY_CACHE", "1") != "0"
         self.V, _ = g.tensori["token_embd.weight"][0]
         self.legato = "output.weight" not in g.tensori  # stessa matrice in ingresso e in uscita
         self.d_ff = g.tensori["blk.0.ffn_gate.weight"][0][0]

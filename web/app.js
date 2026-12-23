@@ -27,7 +27,7 @@ async function api(via, corpo) {
   let r;
   try {
     r = await fetch('/api/' + via, corpo === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
-  } catch { throw new Error('Il server di LLM Gym non risponde: riavvia avvia.command.'); }
+  } catch { throw new Error('Il server di LLM Anatomy non risponde: riavvia avvia.command.'); }
   const d = await r.json();
   if (d.errore) throw new Error(d.errore);
   return d;
@@ -192,7 +192,7 @@ function disegna() {
   const v = $('#vista'); v.dataset.sch = S.scheda;
   if (S.apro && S.scheda !== 'esercizi') {
     const x = S.modelli.find(m => m.nome === S.modello);
-    v.innerHTML = `<h2>Carico ${esc(S.modello)}…</h2><p>${S.raggi ? 'LLM Gym apre' : 'Ollama carica in memoria'} ${num(x.gb, 1)} GB di pesi: <b id="secondi">0 s</b>.${x.gb > 15 ? ' Con un modello così grande possono volerci decine di secondi.' : ''}</p>`;
+    v.innerHTML = `<h2>Carico ${esc(S.modello)}…</h2><p>${S.raggi ? 'LLM Anatomy apre' : 'Ollama carica in memoria'} ${num(x.gb, 1)} GB di pesi: <b id="secondi">0 s</b>.${x.gb > 15 ? ' Con un modello così grande possono volerci decine di secondi.' : ''}</p>`;
     return;
   }
   if (['layer', 'attention', 'blocco', 'esperimenti'].includes(S.scheda) && S.modello && !S.raggi) return serveRaggi(v);
@@ -206,7 +206,7 @@ function serveRaggi(v) {
   v.innerHTML = `${S.dati ? `<h2>${esc(S.modello)}${decisione() || embedding() ? '' : ' è caricato in Ollama e pronto'}</h2>
     <p>Con questo modello puoi usare:</p><div class="riga">${[['mappa', 'Architettura'], ['prossimo', 'Prossimo token'], ['sampling', 'Algoritmi di sampling'], ['conoscenza', 'Che cosa sa'], ['decisione', 'Decisione']].filter(x => visibile(x[0])).map(([k, t]) => `<button class="primo" data-vai="${k}">${t}</button>`).join('')}</div>
     <div id="com-e"></div><h3>Perché qui non ci sono i valori calcolati</h3>` : '<h2>Questa scheda ha bisogno dei pesi del modello</h2>'}
-    <p>Ollama restituisce solo i token più probabili, non quello che succede dentro. Per vedere Q, K, V LLM Gym apre il file dei pesi con un motore suo, che conosce i transformer classici: Llama, Mistral, SmolLM, Qwen 2 e 3, Gemma 3.</p>
+    <p>Ollama restituisce solo i token più probabili, non quello che succede dentro. Per vedere Q, K, V LLM Anatomy apre il file dei pesi con un motore suo, che conosce i transformer classici: Llama, Mistral, SmolLM, Qwen 2 e 3, Gemma 3.</p>
     ${m ? `<p><b>${esc(m.nome)}</b>: ${esc(m.motivo || '')}.</p>` : ''}
     ${pronti.length ? `<h3>Pronti sul tuo computer</h3><div class="riga">${pronti.map(x => `<button data-usa="${esc(x.nome)}">${esc(x.nome)}${x.embedding ? ' (embedding)' : ''}</button>`).join('')}</div>` : ''}
     <h3>Da scaricare con Ollama</h3><p class="nota">Bastano modelli piccoli: il meccanismo è lo stesso dei grandi.</p>
@@ -266,9 +266,9 @@ function noteBlocco(s) { // particolarita' che valgono per tutto il modello
     s.conv && '<b>Piccole convoluzioni.</b> Prima dei confronti, ogni token viene mescolato con quelli subito accanto.',
     { rope: '<b>Posizione.</b> Entra nell\'attention ruotando Q e K (RoPE).', relativa: '<b>Posizione.</b> Un punteggio imparato per ogni distanza fra due token, al posto di RoPE.', sommata: '<b>Posizione.</b> Un vettore imparato per ogni posizione, sommato all\'embedding.', nessuna: '<b>Posizione.</b> L\'attention completa non riceve la posizione dei token (NoPE).' }[s.posizione],
     s.finestra && !tipiDi(s, 'mix').includes('finestra') && `<b>Finestra.</b> La configurazione cita una finestra di ${num(s.finestra, 0)} token, senza dire in quali layer.`,
-    s.ignoti.length && `<b>Pezzi non riconosciuti.</b> Il file contiene parti che LLM Gym non sa descrivere: ${s.ignoti.slice(0, 6).map(x => `<code>${esc(x)}</code>`).join(' ')}${s.ignoti.length > 6 ? ` e altre ${s.ignoti.length - 6}` : ''}.`].filter(Boolean);
+    s.ignoti.length && `<b>Pezzi non riconosciuti.</b> Il file contiene parti che LLM Anatomy non sa descrivere: ${s.ignoti.slice(0, 6).map(x => `<code>${esc(x)}</code>`).join(' ')}${s.ignoti.length > 6 ? ` e altre ${s.ignoti.length - 6}` : ''}.`].filter(Boolean);
 }
-const fonte = () => `<details><summary>Da dove vengono queste informazioni</summary><p>Dai file che Ollama ha scaricato in <code>~/.ollama/models</code>. Dai <b>nomi e dalle forme dei tensori</b> si ricavano tipo di ogni layer, dimensioni e parametri; dalla <b>configurazione del modello</b> (config.json, o i metadati del GGUF) il numero di head, gli esperti attivi, la finestra, le ripetizioni. Niente è scritto a mano per un singolo modello.</p><p>Le spiegazioni a parole descrivono la tecnica che quei nomi indicano: i dettagli possono variare da un modello all'altro. Quello che LLM Gym non riconosce viene segnalato.</p></details>`;
+const fonte = () => `<details><summary>Da dove vengono queste informazioni</summary><p>Dai file che Ollama ha scaricato in <code>~/.ollama/models</code>. Dai <b>nomi e dalle forme dei tensori</b> si ricavano tipo di ogni layer, dimensioni e parametri; dalla <b>configurazione del modello</b> (config.json, o i metadati del GGUF) il numero di head, gli esperti attivi, la finestra, le ripetizioni. Niente è scritto a mano per un singolo modello.</p><p>Le spiegazioni a parole descrivono la tecnica che quei nomi indicano: i dettagli possono variare da un modello all'altro. Quello che LLM Anatomy non riconosce viene segnalato.</p></details>`;
 
 /* ---------- schema a blocchi, dal basso verso l'alto: ogni pezzo c'e' solo se c'e' nel modello ---------- */
 S.blocco = 0; S.nodo = 'mix';
@@ -408,7 +408,7 @@ function pannello(s, b) { // il pezzo scelto nello schema
     norm: [s.norma, `<p>Riporta ogni vettore a una scala standard, così i conti restano stabili anche dopo decine di blocchi.</p><p>In questo blocco si trova: ${[['prima_mix', 'prima dell\'attention'], ['dopo_mix', 'dopo l\'attention'], ['prima_ffn', 'prima della parte che elabora'], ['dopo_ffn', 'dopo la parte che elabora'], ['somma_mix', 'dopo la prima somma al residuo'], ['somma_ffn', 'dopo la seconda somma al residuo']].filter(x => b.norme[x[0]]).map(x => x[1]).join(', ')}.</p>${tensoriDi(b, ['norm'])}`],
     res: ['Somma al residuo', `<p>La linea a sinistra è il <b>residuo</b>: aggira ogni pezzo e porta avanti il vettore com'era. Il pezzo aggiunge la sua parte, senza sostituire niente. Senza questa scorciatoia sarebbe molto difficile addestrare reti così profonde.</p>${s.flussi ? `<p>In questo modello le linee sono ${s.flussi}: i flussi scendono in parallelo e ogni pezzo impara da quali leggere e in quali scrivere.</p>` : ''}${s.residuo_attention ? '<p>Qui la somma non è l\'unica via: un\'attention sceglie quali uscite dei blocchi precedenti riprendere.</p>' : ''}${tensoriDi(b, ['collegamenti'])}`],
     mem: ['Memoria di n-grammi', `<p>Una grande tabella riconosce sequenze di token vicini e aggiunge un vettore già pronto: ${mil(s.parti.memoria || 0)} di parametri, consultati e non calcolati.</p>${tensoriDi(b, ['memoria'])}`],
-    mix: [(TIPI[b.mix] || IGNOTO)[1], TIPI[b.mix] ? `<p>${conta(b.mix)}</p>${dentroMix(s, b)}${S.raggi ? `<p><button class="link" data-strato="${l}" data-scheda="attention">Vedi Q, K e V calcolati sulla tua frase, layer ${l}</button></p>` : ''}${tensoriDi(b, ['attention', 'lineare', 'ssm'])}` : `<p>Questo tipo di layer non è fra quelli che LLM Gym riconosce.</p>${tensoriDi(b, ['altro'])}`],
+    mix: [(TIPI[b.mix] || IGNOTO)[1], TIPI[b.mix] ? `<p>${conta(b.mix)}</p>${dentroMix(s, b)}${S.raggi ? `<p><button class="link" data-strato="${l}" data-scheda="attention">Vedi Q, K e V calcolati sulla tua frase, layer ${l}</button></p>` : ''}${tensoriDi(b, ['attention', 'lineare', 'ssm'])}` : `<p>Questo tipo di layer non è fra quelli che LLM Anatomy riconosce.</p>${tensoriDi(b, ['altro'])}`],
     ffn: [(TIPI[b.ffn] || IGNOTO)[1], b.ffn ? `<p>${conta(b.ffn)}</p>${dentroFfn(s, b)}${S.raggi ? `<p><button class="link" data-strato="${l}">Vedi i valori calcolati sulla tua frase, layer ${l}</button></p>` : ''}${tensoriDi(b, ['mlp', 'esperti'])}` : ''],
     normi: [`${s.norma} iniziale`, '<p>Riporta gli embedding a una scala standard prima del primo blocco.</p>'],
     normf: [`${s.norma} finale`, '<p>L\'ultima normalizzazione, dopo tutti i blocchi. ' + (vettoriale(s) ? '' : 'Da qui in poi conta solo il vettore dell\'ultimo token.') + '</p>'],
@@ -446,7 +446,7 @@ VISTE.mappa = async v => {
   if (S.modello !== m || S.scheda !== 'mappa' || S.dati !== d) return;
   const L = s.blocchi.length, mx = d.misure && Math.max(...d.misure.flatMap(x => [x[1], x[2]])), P = s.parti, note = noteBlocco(s);
   const voci = [['embedding', 'Embedding', 'tok', 'una riga per ogni token del vocabolario'], ['attention', 'Attention', 'att', 'le matrici di Q, K, V e dell\'uscita'], ['lineare', 'Attention lineare', 'lin', 'le matrici che aggiornano il riassunto'], ['ssm', 'State space', 'lin', 'le matrici che aggiornano lo stato'], ['mlp', 'MLP', 'mlp', 'i neuroni che elaborano ogni token'],
-    ['esperti', 'Esperti', 'esp', 'le MLP piccole e chi le sceglie'], ['memoria', 'Memoria di n-grammi', 'q', 'tabella di sequenze di token'], ['collegamenti', 'Collegamenti', 'res', 'gestiscono i flussi del residuo'], ['norm', 'Normalizzazioni', 'norm', 'fattori di scala'], ['altro', 'Non riconosciuti', 'norm', 'pezzi che LLM Gym non sa descrivere'], ['uscita', 'Uscita', 'usc', 'una riga per ogni token del vocabolario']].filter(x => P[x[0]]);
+    ['esperti', 'Esperti', 'esp', 'le MLP piccole e chi le sceglie'], ['memoria', 'Memoria di n-grammi', 'q', 'tabella di sequenze di token'], ['collegamenti', 'Collegamenti', 'res', 'gestiscono i flussi del residuo'], ['norm', 'Normalizzazioni', 'norm', 'fattori di scala'], ['altro', 'Non riconosciuti', 'norm', 'pezzi che LLM Anatomy non sa descrivere'], ['uscita', 'Uscita', 'usc', 'una riga per ogni token del vocabolario']].filter(x => P[x[0]]);
   v.innerHTML = `<h2>L'architettura di ${esc(m)}</h2>
     <p>Lo schema si legge <b>dal basso verso l'alto</b>: il testo entra sotto, ${vettoriale(s) ? 'un vettore che ne riassume il significato' : decisione() ? 'la probabilità di ogni opzione' : 'la probabilità del prossimo token'} esce sopra. È disegnato con i dati del file di ${esc(m)}: ogni pezzo c'è solo se c'è nel modello.${S.raggi || !d.logit.length ? '' : ' Ollama non mostra i calcoli interni, quindi i valori sulla tua frase si vedono solo all\'uscita.'}</p>
     <h3>1. Scegli un layer</h3><p class="nota">I ${L} blocchi, nell'ordine reale${s.numerati && s.numerati !== L ? `. Il file numera attention e MLP separatamente e ne conta ${s.numerati}` : ''}.</p>${filaBlocchi(s, true)}
@@ -851,15 +851,15 @@ VISTE.efficienza = v => {
     <p>Il motore di inferenza è il programma che fa i conti del modello. Lavora in due fasi molto diverse:</p>
     <div class="due"><div class="stadio p-tok" style="margin-left:0"><b>Lettura (prefill)</b><p>Tutti i token del testo passano insieme nei layer: tanti conti in parallelo, quindi molti token al secondo. Decide quanto aspetti la prima parola.</p></div>
     <div class="stadio p-usc" style="margin-left:0"><b>Scrittura (decode)</b><p>Un token alla volta, perché ognuno dipende da quello prima. A ogni giro si usano di nuovo tutti i pesi: per questo è molto più lenta. Decide quanto scorre veloce la risposta.</p></div></div>
-    <div class="riga" style="margin:16px 0"><button class="primo" id="misura" ${S.misuro || !S.modello ? 'disabled' : ''}>Misura ${esc(S.modello || '')}</button><span class="nota" role="status">${esc(S.misuro) || (S.raggi ? 'Prova lo stesso modello sui due motori: LLM Gym e Ollama.' : 'Per confrontare più modelli, cambiali in alto e ripeti: i risultati restano qui.')}</span></div>
+    <div class="riga" style="margin:16px 0"><button class="primo" id="misura" ${S.misuro || !S.modello ? 'disabled' : ''}>Misura ${esc(S.modello || '')}</button><span class="nota" role="status">${esc(S.misuro) || (S.raggi ? 'Prova lo stesso modello sui due motori: LLM Anatomy e Ollama.' : 'Per confrontare più modelli, cambiali in alto e ripeti: i risultati restano qui.')}</span></div>
     ${S.misure.length ? `<div class="scx"><table><thead><tr><th>Modello</th><th>Motore</th><th colspan="2">Lettura, token/s</th><th colspan="2">Scrittura, token/s</th><th>Attesa prima parola</th><th>RAM</th><th title="Velocità di scrittura divisa per la RAM occupata">Token/s per GB</th></tr></thead><tbody>
-    ${S.misure.map(m => `<tr><td><b>${esc(m.nome)}</b></td><td>${m.raggi ? 'LLM Gym (NumPy, CPU)' : 'Ollama' + (m.gpu ? ' (GPU)' : ' (CPU)')}</td>${barra(m, 'leggi', 'tok')}${barra(m, 'scrivi', 'usc')}<td class="n">${num(m.attesa, 0)} ms</td><td class="n">${GB(m.ram)}</td><td class="n">${m.ram ? num(m.scrivi / (m.ram / 1e9), 1) : '–'}</td></tr>`).join('')}</tbody></table></div>
+    ${S.misure.map(m => `<tr><td><b>${esc(m.nome)}</b></td><td>${m.raggi ? 'LLM Anatomy (NumPy, CPU)' : 'Ollama' + (m.gpu ? ' (GPU)' : ' (CPU)')}</td>${barra(m, 'leggi', 'tok')}${barra(m, 'scrivi', 'usc')}<td class="n">${num(m.attesa, 0)} ms</td><td class="n">${GB(m.ram)}</td><td class="n">${m.ram ? num(m.scrivi / (m.ram / 1e9), 1) : '–'}</td></tr>`).join('')}</tbody></table></div>
     <p class="nota">Stesso testo per tutti: circa 400 token letti e fino a 64 scritti, a temperatura 0. Il caricamento del modello è escluso. Le barre confrontano le righe della stessa colonna. I valori cambiano un po' a ogni prova, anche per gli altri programmi aperti.</p>` : ''}
     ${S.misure.length ? graficoPrefill() : ''}
-    ${c ? `<h3>Quanto fa risparmiare la KV cache</h3><p>Con la cache il motore di LLM Gym scrive <b>${num(c.scrivi, 1)} token/s</b>. Senza, dovrebbe rileggere tutti i ${num(c.letti + c.scritti, 0)} token ogni volta e scenderebbe a <b>${num(c.senza_cache, 1)} token/s</b>: ${num(c.scrivi / c.senza_cache, 1)} volte più lento, e peggio a ogni token in più.</p>` : ''}
-    ${c && o ? `<h3>Perché Ollama è diverso</h3><p>I conti del transformer sono gli stessi. Ollama li fa ${o.gpu ? 'sulla GPU, ' : ''}con codice ottimizzato e con i pesi quantizzati, cioè scritti con pochi bit. LLM Gym usa NumPy sulla CPU e pesi a 32 bit, per restare leggibile. Su questo modello Ollama legge ${num(o.leggi / c.leggi, 1)} volte e scrive ${num(o.scrivi / c.scrivi, 1)} volte la velocità di LLM Gym, con ${GB(o.ram)} di RAM contro ${GB(c.ram)}.</p><p class="nota">La RAM di Ollama comprende la KV cache, che viene riservata subito per tutto il contesto previsto. LLM Gym invece la fa crescere a ogni token. Per questo un modello piccolo può occupare in Ollama molto più del suo file.</p>` : ''}`;
+    ${c ? `<h3>Quanto fa risparmiare la KV cache</h3><p>Con la cache il motore di LLM Anatomy scrive <b>${num(c.scrivi, 1)} token/s</b>. Senza, dovrebbe rileggere tutti i ${num(c.letti + c.scritti, 0)} token ogni volta e scenderebbe a <b>${num(c.senza_cache, 1)} token/s</b>: ${num(c.scrivi / c.senza_cache, 1)} volte più lento, e peggio a ogni token in più.</p>` : ''}
+    ${c && o ? `<h3>Perché Ollama è diverso</h3><p>I conti del transformer sono gli stessi. Ollama li fa ${o.gpu ? 'sulla GPU, ' : ''}con codice ottimizzato e con i pesi quantizzati, cioè scritti con pochi bit. LLM Anatomy usa NumPy sulla CPU e pesi a 32 bit, per restare leggibile. Su questo modello Ollama legge ${num(o.leggi / c.leggi, 1)} volte e scrive ${num(o.scrivi / c.scrivi, 1)} volte la velocità di LLM Anatomy, con ${GB(o.ram)} di RAM contro ${GB(c.ram)}.</p><p class="nota">La RAM di Ollama comprende la KV cache, che viene riservata subito per tutto il contesto previsto. LLM Anatomy invece la fa crescere a ogni token. Per questo un modello piccolo può occupare in Ollama molto più del suo file.</p>` : ''}`;
 };
-const nomeMotore = m => `${m.nome} · ${m.raggi ? 'LLM Gym' : 'Ollama'}`;
+const nomeMotore = m => `${m.nome} · ${m.raggi ? 'LLM Anatomy' : 'Ollama'}`;
 function graficoPrefill() { // attesa della prima parola al crescere del testo: una linea per modello e motore
   const M = S.misure, W = 860, H = 320, sx = 62, dx = 200, su = 14, giu = 44;
   const passo = x => { const b = 10 ** Math.floor(Math.log10(x)); return [1, 2, 5, 10].map(k => k * b).find(k => k >= x); };
@@ -876,7 +876,7 @@ function graficoPrefill() { // attesa della prima parola al crescere del testo: 
   const centri = M[0].punti.map((_, i) => X(M.reduce((a, m) => a + m.punti[i][0], 0) / M.length));
   const fasce = centri.map((c, i) => { const a = i ? (centri[i - 1] + c) / 2 : sx, b = i < centri.length - 1 ? (c + centri[i + 1]) / 2 : W - dx + 10;
     return `<g class="fa" tabindex="0" data-fascia="${i}" aria-label="Valori a circa ${num(M[0].punti[i][0], 0)} token"><line x1="${c}" x2="${c}" y1="${su}" y2="${H - giu}"/><rect x="${a}" y="${su}" width="${b - a}" height="${H - su - giu}"/></g>`; }).join('');
-  const q = M.filter(m => m.nome === S.modello), cresce = q.map(m => { const [a, b] = [m.punti[0], m.punti.at(-1)]; return `con ${m.raggi ? 'LLM Gym' : 'Ollama'} il testo diventa ${num(b[0] / a[0], 1)} volte più lungo e l'attesa ${num(b[1] / a[1], 1)} volte`; });
+  const q = M.filter(m => m.nome === S.modello), cresce = q.map(m => { const [a, b] = [m.punti[0], m.punti.at(-1)]; return `con ${m.raggi ? 'LLM Anatomy' : 'Ollama'} il testo diventa ${num(b[0] / a[0], 1)} volte più lungo e l'attesa ${num(b[1] / a[1], 1)} volte`; });
   return `<h3>Prefill: quanto aspetti se il testo si allunga</h3><p>Millisecondi per leggere tutto il testo, prima che esca la prima parola. Più la linea è bassa e piatta, meglio è.</p>
     <div class="legenda">${M.map(m => `<span><i style="background:var(--s${m.col})"></i>${esc(nomeMotore(m))}</span>`).join('')}</div>
     <div class="scx"><svg class="grafico" viewBox="0 0 ${W} ${H}" role="group" aria-label="Attesa della prima parola in millisecondi secondo i token letti">${griglia}<text x="${(sx + W - dx) / 2}" y="${H - 6}" text-anchor="middle">token letti</text><text x="14" y="${(H - giu + su) / 2}" text-anchor="middle" transform="rotate(-90 14 ${(H - giu + su) / 2})">attesa, ms</text>${fasce}${linee}${nomi}</svg></div>
@@ -891,7 +891,7 @@ async function misura() {
   const modello = S.modello, motori = S.raggi ? [true, false] : [false], mostra = () => { if (S.scheda === 'efficienza' && !S.apro) VISTE.efficienza($('#vista')); };
   try {
     for (const raggi of motori) {
-      S.misuro = `Misuro ${modello} con ${raggi ? 'LLM Gym' : 'Ollama'}: può volerci qualche decina di secondi…`; mostra();
+      S.misuro = `Misuro ${modello} con ${raggi ? 'LLM Anatomy' : 'Ollama'}: può volerci qualche decina di secondi…`; mostra();
       const m = await api('misura', { modello, raggi }), r = await api('risorse', { modello, raggi });
       const altre = S.misure.filter(x => x.nome !== modello || x.raggi !== raggi).slice(-7), vecchia = S.misure.find(x => x.nome === modello && x.raggi === raggi);
       const col = vecchia?.col ?? [1, 2, 3, 4, 5, 6, 7, 8].find(k => altre.every(x => x.col !== k)); // il colore resta al modello
@@ -912,7 +912,7 @@ const ESERCIZI = [
   ['Verifica un conto a mano', 'Nella tabella dell\'attention prendi due punteggi, calcola e<sup>a</sup>/e<sup>b</sup> e confrontalo col rapporto fra i due pesi. Devono coincidere: è la softmax.', { scheda: 'attention', raggi: 1 }],
   ['Togli un pezzo', 'Spegni la MLP del layer 0, poi quella di un layer centrale. Quale fa più danni? Poi prova con una sola head.', { scheda: 'esperimenti', raggi: 1 }],
 ];
-VISTE.esercizi = v => { v.innerHTML = `<h2>Esercizi</h2><p>Ognuno prepara LLM Gym e ti porta nella scheda giusta. Non c'è la soluzione: c'è qualcosa da osservare.</p>${ESERCIZI.map((e, i) => [...e, i]).filter(e => visibile(e[2].scheda)).map(([t, x, , i], n) => `<div class="es"><h3>${n + 1}. ${t}</h3><p>${x}</p><button data-es="${i}">Prepara l'esercizio</button></div>`).join('')}`; };
+VISTE.esercizi = v => { v.innerHTML = `<h2>Esercizi</h2><p>Ognuno prepara LLM Anatomy e ti porta nella scheda giusta. Non c'è la soluzione: c'è qualcosa da osservare.</p>${ESERCIZI.map((e, i) => [...e, i]).filter(e => visibile(e[2].scheda)).map(([t, x, , i], n) => `<div class="es"><h3>${n + 1}. ${t}</h3><p>${x}</p><button data-es="${i}">Prepara l'esercizio</button></div>`).join('')}`; };
 
 let CODICE = null;
 const codice = k => `<details><summary>${{ layer: 'Il codice di un layer, quello che sta girando', avanti: 'Il codice del ciclo sui layer', filtra: 'Il codice del campionamento' }[k]}</summary><pre><code>${esc(CODICE?.[k] || '')}</code></pre></details>`;

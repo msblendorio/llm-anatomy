@@ -1,4 +1,4 @@
-"""LLM Gym: server locale. Avvio: python server.py, poi http://127.0.0.1:8420"""
+"""LLM Anatomy: server locale. Avvio: python server.py, poi http://127.0.0.1:8420"""
 from __future__ import annotations
 
 import base64
@@ -87,7 +87,7 @@ def parole(passo, largo=5, giri=8):
     return [(t, p, seq) for p, _, seq, t in sorted(fatte.values(), key=lambda v: -v[0])[:largo]]
 
 
-class Gym:
+class Anatomia:
     """Il modello aperto e l'ultima frase analizzata."""
 
     def __init__(self):
@@ -505,7 +505,7 @@ class Gym:
                 "rope": inspect.getsource(Modello.rope), "filtra": inspect.getsource(filtra)}
 
 
-P = Gym()
+P = Anatomia()
 
 
 class Gestore(BaseHTTPRequestHandler):
@@ -671,8 +671,8 @@ if __name__ == "__main__":
     try:
         s = ThreadingHTTPServer(("127.0.0.1", PORTA), Gestore)
     except OSError:
-        sys.exit(f"La porta {PORTA} e' occupata: forse LLM Gym e' gia' aperta. Altrimenti: PORTA=8421 ./avvia.command")
-    print(f"LLM Gym su http://127.0.0.1:{PORTA}  (Ctrl+C per chiudere)")
+        sys.exit(f"La porta {PORTA} e' occupata: forse LLM Anatomy e' gia' aperta. Altrimenti: PORTA=8421 ./avvia.command")
+    print(f"LLM Anatomy su http://127.0.0.1:{PORTA}  (Ctrl+C per chiudere)")
     if "--no-browser" not in sys.argv:
         threading.Timer(.6, apri_finestra, [f"http://127.0.0.1:{PORTA}"]).start()
     try:

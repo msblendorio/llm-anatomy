@@ -1,4 +1,6 @@
-# LLM Gym
+# LLM Anatomy
+
+**Come è fatto un modello, pezzo per pezzo.**
 
 Web app locale per studiare come un modello LLM passa dal testo al token successivo: attention (Q, K, V), blocco transformer, layer, logit e sampling. Usa i modelli che hai in Ollama e non manda niente fuori dal computer.
 
@@ -38,7 +40,7 @@ Il motore a raggi X legge, senza modificarlo, il file di pesi scaricato da Ollam
 - **Algoritmi di sampling**: effetto di ogni filtro, 1.000 estrazioni, confronto fra algoritmi
 - **Spegni pezzi**: azzera head, attention o MLP e misura l'effetto
 - **Che cosa sa**: come il modello completa una frase con quello che ha imparato (la data o la parola intera, non il singolo token) e, se indichi un seguito atteso, quanto il modello se lo aspetta e in quale layer emerge
-- **Efficienza**: token al secondo in lettura e in scrittura, RAM, LLM Gym contro Ollama sullo stesso modello, attesa della prima parola al crescere del testo, effetto della KV cache
+- **Efficienza**: token al secondo in lettura e in scrittura, RAM, LLM Anatomy contro Ollama sullo stesso modello, attesa della prima parola al crescere del testo, effetto della KV cache
 - **Esercizi**: sette percorsi già preparati
 
 ## Da dove leggere il codice
@@ -54,7 +56,7 @@ Il motore a raggi X legge, senza modificarlo, il file di pesi scaricato da Ollam
 
 ## Opzioni e test
 
-`PORTA=8421 ./avvia.command` cambia porta. `LLM_GYM_CACHE=0` rilegge i pesi a ogni layer: lento, ma con poca RAM.
+`PORTA=8421 ./avvia.command` cambia porta. `LLM_ANATOMY_CACHE=0` rilegge i pesi a ogni layer: lento, ma con poca RAM.
 
 ```bash
 python test/test_campionamento.py   # serve node
