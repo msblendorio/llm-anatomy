@@ -4,7 +4,7 @@
 
 A local web app that shows the architecture of the models you have in [Ollama](https://ollama.com): the block diagram, the attention, the layers and how each word is chosen. Texts and models stay on your computer. The interface is in English and Italian: switch with the button at the top right.
 
-![The Architecture tab with qwen3:0.6b: the model diagram on the left, the inside of the attention on the right](img/architecture.png)
+![The architecture of Mistral 5 Nano drawn by LLM Anatomy: its 40 blocks, the path of a token, and the inside of linear attention and of the experts](img/architecture.png)
 
 ## What you need
 
