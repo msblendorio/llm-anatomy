@@ -4,7 +4,7 @@
 
 A local web app that shows the architecture of the models you have in [Ollama](https://ollama.com): the block diagram, the attention, the layers and how each word is chosen. Texts and models stay on your computer. The interface is in English and Italian: switch with the button at the top right.
 
-![The Architecture tab with qwen3:0.6b: the model diagram on the left, the inside of the attention on the right](img/architettura.png)
+![The Architecture tab with qwen3:0.6b: the model diagram on the left, the inside of the attention on the right](img/architecture.png)
 
 ## What you need
 
@@ -38,12 +38,12 @@ Useful commands: `ollama list` lists the downloaded models, `ollama rm name` del
 Download this project (**Code → Download ZIP**, or `git clone`), open the terminal in its folder and run:
 
 ```bash
-bash avvia.command
+bash start.command
 ```
 
 The first start sets up the environment and installs four libraries, so it needs a connection. Then the app window opens; if it does not, go to http://127.0.0.1:8420.
 
-From then on, just double-click `avvia.command`. To quit, press `Ctrl+C` in the terminal.
+From then on, just double-click `start.command`. To quit, press `Ctrl+C` in the terminal.
 
 ## 3. Choose a model
 
@@ -62,23 +62,23 @@ Start from the **Architecture** tab, then follow a token's journey in the menu o
 | Problem | Solution |
 |---|---|
 | "Ollama is not responding" | Open Ollama and try again |
-| "Port 8420 is in use" | The app may already be open. Otherwise: `PORTA=8421 bash avvia.command` |
+| "Port 8420 is in use" | The app may already be open. Otherwise: `PORTA=8421 bash start.command` |
 | The model is slow or there is not enough memory | Choose a smaller one: with internal computations you need about 4 GB of RAM per billion parameters |
-| The window is too large or too small | `FINESTRA=1200x800 bash avvia.command` (with Google Chrome) |
+| The window is too large or too small | `FINESTRA=1200x800 bash start.command` (with Google Chrome) |
 
 ## Reading the code
 
-- `motore/trasformatore.py`: the transformer in NumPy. `Modello.avanti` is the whole loop, `Modello.layer` one block.
-- `motore/struttura.py`: derives the architecture from the names and shapes of the tensors.
+- `engine/transformer.py`: the transformer in NumPy. `Modello.avanti` is the whole loop, `Modello.layer` one block.
+- `engine/structure.py`: derives the architecture from the names and shapes of the tensors.
 - `server.py` and `web/`: the local server and the page. Every text is written in both languages, side by side: `tx(Italian, English)`.
 
 Names in the code are in Italian, comments in English.
 
 ```bash
 .venv/bin/python test/test_server.py
-.venv/bin/python test/test_struttura.py
-.venv/bin/python test/test_campionamento.py   # needs Node.js
-.venv/bin/python test/test_riferimento.py     # needs torch and transformers: compares the results with Hugging Face
+.venv/bin/python test/test_structure.py
+.venv/bin/python test/test_sampling.py    # needs Node.js
+.venv/bin/python test/test_reference.py   # needs torch and transformers: compares the results with Hugging Face
 ```
 
 The explanations describe the technique indicated by the model's files. When a step is inferred or a part is not recognized, the app says so.

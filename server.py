@@ -17,12 +17,12 @@ from pathlib import Path
 import numpy as np
 import psutil
 
-from motore import LINGUA, ollama, tx
-from motore.campionamento import estrai, filtra
-from motore.pesi import CARTELLA, GGUF, trova_gguf
-from motore.struttura import struttura
-from motore.tokenizzatore import Tokenizzatore
-from motore.trasformatore import Modello, compatibile, softmax
+from engine import LINGUA, ollama, tx
+from engine.sampling import estrai, filtra
+from engine.weights import CARTELLA, GGUF, trova_gguf
+from engine.structure import struttura
+from engine.tokenizer import Tokenizzatore
+from engine.transformer import Modello, compatibile, softmax
 
 PORTA = int(os.environ.get("PORTA", 8420))
 WEB = Path(__file__).parent / "web"
@@ -551,7 +551,7 @@ class Gestore(BaseHTTPRequestHandler):
         if not self._ammesso():
             return self._manda({"errore": tx("origine non ammessa", "origin not allowed")}, stato=403)
         file = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-                "/stile.css": ("stile.css", "text/css")}.get(self.path)
+                "/style.css": ("style.css", "text/css")}.get(self.path)
         try:
             if file:
                 return self._manda((WEB / file[0]).read_bytes(), file[1])
@@ -711,7 +711,7 @@ if __name__ == "__main__":
     try:
         s = ThreadingHTTPServer(("127.0.0.1", PORTA), Gestore)
     except OSError:
-        sys.exit(f"Port {PORTA} is in use: LLM Anatomy may already be open. Otherwise: PORTA=8421 ./avvia.command")
+        sys.exit(f"Port {PORTA} is in use: LLM Anatomy may already be open. Otherwise: PORTA=8421 ./start.command")
     print(f"LLM Anatomy at http://127.0.0.1:{PORTA}  (Ctrl+C to quit)")
     if "--no-browser" not in sys.argv:
         threading.Timer(.6, apri_finestra, [f"http://127.0.0.1:{PORTA}"]).start()

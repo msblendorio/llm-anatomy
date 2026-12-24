@@ -31,7 +31,7 @@ async function api(via, corpo) {
   let r;
   try {
     r = await fetch('/api/' + via, corpo === undefined ? { headers: { 'X-Lingua': LINGUA } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lingua': LINGUA }, body: JSON.stringify(corpo) });
-  } catch { throw new Error(tx('Il server di LLM Anatomy non risponde: riavvia avvia.command.', 'The LLM Anatomy server is not responding: restart avvia.command.')); }
+  } catch { throw new Error(tx('Il server di LLM Anatomy non risponde: riavvia start.command.', 'The LLM Anatomy server is not responding: restart start.command.')); }
   const d = await r.json();
   if (d.errore) throw new Error(d.errore);
   return d;
@@ -53,7 +53,7 @@ const richiesta = extra => ({ modello: S.modello, raggi: S.raggi, modo: S.modo, 
   risposta_ids: S.ids, spenti: [...S.spenti], ...extra });
 const nome = i => S.vocab[i] ?? '#' + i;
 
-/* ---------- sampling: same logic as motore/campionamento.py ---------- */
+/* ---------- sampling: same logic as engine/sampling.py ---------- */
 function filtra(logit, c, recenti) {
   const n = logit.length, x = Float64Array.from(logit), r = c.rep || 1;
   if (r !== 1) for (const i of new Set(recenti)) x[i] = x[i] > 0 ? x[i] / r : x[i] * r;
@@ -224,7 +224,7 @@ function serveRaggi(v) {
   }).catch(() => {});
 }
 
-/* ---------- architecture: read from the model files (motore/struttura.py), same code for every model ---------- */
+/* ---------- architecture: read from the model files (engine/structure.py), same code for every model ---------- */
 S.strutture = {};
 const mil = x => x >= 1e9 ? num(x / 1e9, 1) + tx(' miliardi', ' billion') : x >= 1e6 ? num(x / 1e6, 0) + tx(' milioni', ' million') : num(x, 0), forma = (...x) => x.map(y => num(y, 0)).join(' × ');
 const TIPI = { piena: ['A', tx('Attention completa', 'Full attention'), 'att'], finestra: ['F', tx('Attention a finestra', 'Sliding-window attention'), 'fin'], lineare: ['L', tx('Attention lineare', 'Linear attention'), 'lin'], ssm: ['S', 'State space (Mamba)', 'lin'], mlp: ['M', 'MLP', 'mlp'], esperti: ['E', tx('Esperti (MoE)', 'Experts (MoE)'), 'esp'] };

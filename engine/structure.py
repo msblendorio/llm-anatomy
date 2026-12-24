@@ -12,7 +12,7 @@ import struct
 import numpy as np
 
 from . import tx
-from .pesi import GGUF, file_di, pezzi, trova_gguf
+from .weights import GGUF, file_di, pezzi, trova_gguf
 
 EXTRA = re.compile(r"^(v|mm)\.|(^|[._])(mtp|draft|visual|vision|audio|multi_modal|mm_projector|patch_merger)")
 STRATO = re.compile(r"(?:^|\.)(?:layers?|blk)\.(\d+)\.(.+)$")

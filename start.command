@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-click in Finder, or run ./avvia.command from the terminal.
+# Double-click in Finder, or run ./start.command from the terminal.
 set -e
 cd "$(dirname "$0")"
 if [ ! -x .venv/bin/python ]; then

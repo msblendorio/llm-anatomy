@@ -3,7 +3,7 @@ import json, os, subprocess, sys
 base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, base)
 import numpy as np
-from motore.campionamento import filtra
+from engine.sampling import filtra
 
 r, casi = np.random.default_rng(0), []
 for t in (0, .3, 1, 2):

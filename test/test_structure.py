@@ -1,7 +1,7 @@
 """The architecture is derived from the tensor names: made-up cases, one for each type of layer."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from motore.struttura import analizza
+from engine.structure import analizza
 
 L = "model.layers."
 s = analizza({
@@ -44,7 +44,7 @@ assert conv("attn.wq_du", "attn.k_sconv", "attn.v_sconv") == ["k", "v"] and conv
 assert conv("attention.wq", "attention.q_conv1d", "attention.k_conv1d", "attention.v_conv1d") == ["q", "k", "v"] and conv("self_attn.q_proj") == []
 # router: each token turns on only the best ones, weights sum to 1 and the output is the weighted sum of the experts
 import numpy as np
-from motore.trasformatore import Modello, silu
+from engine.transformer import Modello, silu
 rng = np.random.default_rng(0)
 W = {"b.ffn_gate_inp.weight": rng.normal(size=(6, 4)), "b.ffn_gate_exps.weight": rng.normal(size=(6, 5, 4)),
      "b.ffn_up_exps.weight": rng.normal(size=(6, 5, 4)), "b.ffn_down_exps.weight": rng.normal(size=(6, 4, 5))}

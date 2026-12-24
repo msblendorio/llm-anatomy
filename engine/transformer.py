@@ -11,7 +11,7 @@ import re
 import numpy as np
 
 from . import tx
-from .pesi import GGUF
+from .weights import GGUF
 
 SUPPORTATE = ("llama", "qwen2", "qwen3", "gemma3", "granitemoe")
 # On Apple Silicon the BLAS reports false "divide by zero" warnings in matrix products.

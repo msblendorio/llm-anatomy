@@ -1,12 +1,12 @@
 """Compares the engine with HuggingFace transformers on tiny models with random weights.
-Needs: pip install torch transformers. Usage: python test/test_riferimento.py
+Needs: pip install torch transformers. Usage: python test/test_reference.py
 """
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import gguf, numpy as np, torch
 from transformers import AutoModelForCausalLM, Gemma3TextConfig, GraniteMoeConfig, LlamaConfig, Qwen2Config, Qwen3Config
-from motore.pesi import GGUF
-from motore.trasformatore import Modello
+from engine.weights import GGUF
+from engine.transformer import Modello
 
 com = dict(vocab_size=300, hidden_size=64, intermediate_size=128, num_hidden_layers=7, num_attention_heads=4,
            num_key_value_heads=2, max_position_embeddings=512, attn_implementation="eager")
