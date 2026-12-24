@@ -68,11 +68,9 @@ Start from the **Architecture** tab, then follow a token's journey in the menu o
 
 ## Reading the code
 
-- `engine/transformer.py`: the transformer in NumPy. `Modello.avanti` is the whole loop, `Modello.layer` one block.
+- `engine/transformer.py`: the transformer in NumPy. `Model.forward` is the whole loop, `Model.layer` one block.
 - `engine/structure.py`: derives the architecture from the names and shapes of the tensors.
 - `server.py` and `web/`: the local server and the page. Every text is written in both languages, side by side: `tx(Italian, English)`.
-
-Names in the code are in Italian, comments in English.
 
 ```bash
 .venv/bin/python test/test_server.py

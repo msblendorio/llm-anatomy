@@ -19,68 +19,68 @@ import numpy as np
 
 from . import tx
 
-CARTELLA = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
+MODELS_DIR = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
 
 
-def pezzi(nome: str) -> list[dict]:
+def pieces(name: str) -> list[dict]:
     """'qwen3:0.6b' -> the pieces listed in the manifest, empty list if the model is missing."""
-    base, _, tag = nome.rpartition(":")
+    base, _, tag = name.rpartition(":")
     if not base or "/" in tag:
-        base, tag = nome, "latest"
-    parti = base.split("/")
-    if ".." in parti or tag == "..":
+        base, tag = name, "latest"
+    parts = base.split("/")
+    if ".." in parts or tag == "..":
         return []
-    if len(parti) == 1:
-        parti = ["registry.ollama.ai", "library", *parti]
-    elif len(parti) == 2:
-        parti = ["registry.ollama.ai", *parti]
+    if len(parts) == 1:
+        parts = ["registry.ollama.ai", "library", *parts]
+    elif len(parts) == 2:
+        parts = ["registry.ollama.ai", *parts]
     try:
-        return json.loads(CARTELLA.joinpath("manifests", *parti, tag).read_text()).get("layers", [])
+        return json.loads(MODELS_DIR.joinpath("manifests", *parts, tag).read_text()).get("layers", [])
     except (OSError, ValueError):
         return []
 
 
-def file_di(pezzo: dict) -> Path:
-    return CARTELLA / "blobs" / pezzo["digest"].replace(":", "-")
+def file_of(piece: dict) -> Path:
+    return MODELS_DIR / "blobs" / piece["digest"].replace(":", "-")
 
 
-def trova_gguf(nome: str) -> Path | None:
+def find_gguf(name: str) -> Path | None:
     """'qwen3:0.6b' -> path of the GGUF file, None if the model is not in that format."""
-    p = next((file_di(x) for x in pezzi(nome) if x.get("mediaType") == "application/vnd.ollama.image.model"), None)
+    p = next((file_of(x) for x in pieces(name) if x.get("mediaType") == "application/vnd.ollama.image.model"), None)
     return p if p and p.exists() else None
 
 
 # type code -> struct format, for the GGUF metadata
-_SCALARI = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
+_SCALARS = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
 
 
 class GGUF:
-    def __init__(self, percorso, solo_meta: bool = False):
-        with open(percorso, "rb") as f:
+    def __init__(self, path, meta_only: bool = False):
+        with open(path, "rb") as f:
             self.mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         if self.mm[:4] != b"GGUF":
             raise ValueError(tx("Il file non e' un GGUF", "The file is not a GGUF"))
         self._p = 4
-        versione = self._num("I")
-        if versione < 2:
-            raise ValueError(tx(f"GGUF versione {versione} non supportata", f"GGUF version {versione} not supported"))
+        version = self._num("I")
+        if version < 2:
+            raise ValueError(tx(f"GGUF versione {version} non supportata", f"GGUF version {version} not supported"))
         n_tensori, n_meta = self._num("Q"), self._num("Q")
         self.meta = {}
         for _ in range(n_meta):
-            chiave = self._str()
-            self.meta[chiave] = self._valore(self._num("I"))
-            if solo_meta and chiave.startswith("tokenizer."):
+            key = self._str()
+            self.meta[key] = self._value(self._num("I"))
+            if meta_only and key.startswith("tokenizer."):
                 break  # the vocabulary is long: the model card alone does not need it
-        self.tensori = {}
-        if solo_meta:
+        self.tensors = {}
+        if meta_only:
             return
         for _ in range(n_tensori):
-            nome = self._str()
+            name = self._str()
             dims = [self._num("Q") for _ in range(self._num("I"))]
-            tipo, offset = self._num("I"), self._num("Q")
-            self.tensori[nome] = (tuple(reversed(dims)), tipo, offset)
+            kind, offset = self._num("I"), self._num("Q")
+            self.tensors[name] = (tuple(reversed(dims)), kind, offset)
         a = self.meta.get("general.alignment", 32)
-        self._dati = (self._p + a - 1) // a * a
+        self._data = (self._p + a - 1) // a * a
 
     def _num(self, f):
         v = struct.unpack_from("<" + f, self.mm, self._p)[0]
@@ -93,20 +93,20 @@ class GGUF:
         self._p += n
         return s.decode("utf-8", "replace")
 
-    def _valore(self, t):
+    def _value(self, t):
         if t == 8:
             return self._str()
         if t == 9:
-            sotto, n = self._num("I"), self._num("Q")
-            if sotto in (8, 9):
-                return [self._valore(sotto) for _ in range(n)]
-            f = f"<{n}{_SCALARI[sotto]}"
+            inner, n = self._num("I"), self._num("Q")
+            if inner in (8, 9):
+                return [self._value(inner) for _ in range(n)]
+            f = f"<{n}{_SCALARS[inner]}"
             v = list(struct.unpack_from(f, self.mm, self._p))
             self._p += struct.calcsize(f)
             return v
-        return self._num(_SCALARI[t])
+        return self._num(_SCALARS[t])
 
-    def tensore(self, nome: str) -> np.ndarray:
+    def tensor(self, name: str) -> np.ndarray:
         """Reads a tensor and converts it back to float32.
 
         Weights on disk are usually quantized (Q8_0, Q4_K_M...): a few bits per number
@@ -115,22 +115,22 @@ class GGUF:
         from gguf import GGMLQuantizationType as T
         from gguf import quants
 
-        forma, tipo, offset = self.tensori[nome]
-        inizio = self._dati + offset
-        n = int(np.prod(forma))
-        if tipo == 0:
-            return np.frombuffer(self.mm, "<f4", n, inizio).reshape(forma).copy()
-        if tipo == 1:
-            return np.frombuffer(self.mm, "<f2", n, inizio).reshape(forma).astype(np.float32)
-        qt = T(tipo)
-        forma_b = quants.quant_shape_to_byte_shape(forma, qt)
-        grezzo = np.frombuffer(self.mm, np.uint8, int(np.prod(forma_b)), inizio).reshape(forma_b)
-        return quants.dequantize(grezzo, qt).astype(np.float32, copy=False).reshape(forma)
+        shape, kind, offset = self.tensors[name]
+        start = self._data + offset
+        n = int(np.prod(shape))
+        if kind == 0:
+            return np.frombuffer(self.mm, "<f4", n, start).reshape(shape).copy()
+        if kind == 1:
+            return np.frombuffer(self.mm, "<f2", n, start).reshape(shape).astype(np.float32)
+        qt = T(kind)
+        byte_shape = quants.quant_shape_to_byte_shape(shape, qt)
+        raw = np.frombuffer(self.mm, np.uint8, int(np.prod(byte_shape)), start).reshape(byte_shape)
+        return quants.dequantize(raw, qt).astype(np.float32, copy=False).reshape(shape)
 
-    def quantizzazione(self) -> str:
+    def quantization(self) -> str:
         from gguf import GGMLQuantizationType as T
-        grande = max(self.tensori.values(), key=lambda t: int(np.prod(t[0])))
+        largest = max(self.tensors.values(), key=lambda t: int(np.prod(t[0])))
         try:
-            return T(grande[1]).name
+            return T(largest[1]).name
         except ValueError:
-            return tx(f"tipo {grande[1]}", f"type {grande[1]}")
+            return tx(f"tipo {largest[1]}", f"type {largest[1]}")

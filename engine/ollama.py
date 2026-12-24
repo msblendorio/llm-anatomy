@@ -17,19 +17,19 @@ def _base():
     h = os.environ.get("OLLAMA_HOST", "").strip() or "127.0.0.1:11434"
     if "://" not in h:
         h = "http://" + h
-    schema, resto = h.split("://", 1)
-    resto = resto.rstrip("/").replace("0.0.0.0", "127.0.0.1")
-    if ":" not in resto:
-        resto += ":11434"
-    return f"{schema}://{resto}"
+    scheme, rest = h.split("://", 1)
+    rest = rest.rstrip("/").replace("0.0.0.0", "127.0.0.1")
+    if ":" not in rest:
+        rest += ":11434"
+    return f"{scheme}://{rest}"
 
 
 BASE = _base()
 
 
-def chiama(percorso, corpo=None, timeout=300):
-    dati = json.dumps(corpo).encode() if corpo is not None else None
-    r = urllib.request.Request(BASE + percorso, dati, {"Content-Type": "application/json"})
+def call(path, body=None, timeout=300):
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(BASE + path, data, {"Content-Type": "application/json"})
     try:
         return urllib.request.urlopen(r, timeout=timeout)
     except urllib.error.HTTPError as e:
@@ -42,32 +42,32 @@ def chiama(percorso, corpo=None, timeout=300):
         raise RuntimeError(tx(f"Ollama non risponde su {BASE}. Aprilo e riprova.", f"Ollama is not responding at {BASE}. Open it and try again.")) from None
 
 
-def leggi(percorso, corpo=None, timeout=300):
-    with chiama(percorso, corpo, timeout) as r:
+def read(path, body=None, timeout=300):
+    with call(path, body, timeout) as r:
         return json.loads(r.read())
 
 
-def _pezzo(v):
+def _piece(v):
     return bytes(v["bytes"]).decode("utf-8", "replace") if v.get("bytes") else v["token"]
 
 
-def genera(modello, modo, domanda, risposta, conf, n):
+def generate(model, mode, question, answer, conf, n):
     """Yields for each token (text, logprob, [(text, logprob) of the top 20])."""
-    opz = {"num_predict": n, "temperature": conf.get("temp", 1), "top_k": int(conf.get("top_k", 0)),
-           "top_p": conf.get("top_p", 1), "min_p": conf.get("min_p", 0),
-           "repeat_penalty": conf.get("rep", 1), "seed": int(conf.get("seed", 0))}
-    corpo = {"model": modello, "stream": True, "logprobs": True, "top_logprobs": 20, "options": opz}
-    if modo == "libero":
-        via, corpo = "/api/generate", {**corpo, "raw": True, "prompt": domanda + risposta}
+    opts = {"num_predict": n, "temperature": conf.get("temp", 1), "top_k": int(conf.get("top_k", 0)),
+            "top_p": conf.get("top_p", 1), "min_p": conf.get("min_p", 0),
+            "repeat_penalty": conf.get("rep", 1), "seed": int(conf.get("seed", 0))}
+    body = {"model": model, "stream": True, "logprobs": True, "top_logprobs": 20, "options": opts}
+    if mode == "free":
+        route, body = "/api/generate", {**body, "raw": True, "prompt": question + answer}
     else:
-        msg = [{"role": "user", "content": domanda}]
-        if risposta:
-            msg.append({"role": "assistant", "content": risposta})
-        via, corpo = "/api/chat", {**corpo, "messages": msg, "think": False}
-    with chiama(via, corpo) as r:
-        for riga in r:
-            d = json.loads(riga)
+        msg = [{"role": "user", "content": question}]
+        if answer:
+            msg.append({"role": "assistant", "content": answer})
+        route, body = "/api/chat", {**body, "messages": msg, "think": False}
+    with call(route, body) as r:
+        for row in r:
+            d = json.loads(row)
             if d.get("error"):
                 raise RuntimeError("Ollama: " + d["error"])
             for t in d.get("logprobs") or []:
-                yield _pezzo(t), t["logprob"], [(_pezzo(x), x["logprob"]) for x in t.get("top_logprobs") or []]
+                yield _piece(t), t["logprob"], [(_piece(x), x["logprob"]) for x in t.get("top_logprobs") or []]

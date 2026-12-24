@@ -9,39 +9,39 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="barra-stato">
-  <div class="mod"><span class="et" data-en="Model">Modello</span><select id="modello" aria-label="Modello" data-en-label="Model"></select><span id="scheda"></span></div>
-  <div class="mis" title="RAM occupata dal modello in questo momento" data-en-title="RAM used by the model right now"><span class="et" data-en="Model RAM">RAM del modello</span><b id="r-ram">–</b><span id="r-ram2"></span></div>
-  <canvas id="r-graf" width="240" height="68" role="img" aria-label="RAM del modello negli ultimi due minuti" data-en-label="Model RAM over the last two minutes"></canvas>
-  <div class="mis"><span class="et" data-en="Computer RAM">RAM del computer</span><b id="r-sis">–</b><span class="met"><i id="r-sisb"></i></span></div>
-  <div class="mis" title="Spazio occupato dal file dei pesi" data-en-title="Space taken by the weights file"><span class="et" data-en="Disk">Disco</span><b id="r-disco">–</b><span id="r-disco2"></span></div>
-  <div class="mis"><span class="et" data-en="Speed">Velocità</span><b id="r-vel">–</b><span id="stato"></span></div>
-  <button id="lingua" lang="en" data-en="Italiano" title="Switch to English" data-en-title="Passa all'italiano">English</button>
+<header class="status-bar">
+  <div class="mod"><span class="lbl" data-en="Model">Modello</span><select id="model" aria-label="Modello" data-en-label="Model"></select><span id="card"></span></div>
+  <div class="stat" title="RAM occupata dal modello in questo momento" data-en-title="RAM used by the model right now"><span class="lbl" data-en="Model RAM">RAM del modello</span><b id="r-ram">–</b><span id="r-ram2"></span></div>
+  <canvas id="r-ram-chart" width="240" height="68" role="img" aria-label="RAM del modello negli ultimi due minuti" data-en-label="Model RAM over the last two minutes"></canvas>
+  <div class="stat"><span class="lbl" data-en="Computer RAM">RAM del computer</span><b id="r-sys">–</b><span class="meter"><i id="r-sysb"></i></span></div>
+  <div class="stat" title="Spazio occupato dal file dei pesi" data-en-title="Space taken by the weights file"><span class="lbl" data-en="Disk">Disco</span><b id="r-disk">–</b><span id="r-disk2"></span></div>
+  <div class="stat"><span class="lbl" data-en="Speed">Velocità</span><b id="r-speed">–</b><span id="status"></span></div>
+  <button id="lang" lang="en" data-en="Italiano" title="Switch to English" data-en-title="Passa all'italiano">English</button>
 </header>
-<section class="ingresso">
-  <div class="campo">
-    <div class="testa"><label for="domanda" id="et-domanda" data-en="Question">Domanda</label>
-      <select id="modo" aria-label="Formato dell'input" data-en-label="Input format">
-        <option value="diretta" data-en="Chat, direct answer">Chat, risposta diretta</option>
-        <option value="ragiona" data-en="Chat, with reasoning">Chat, con ragionamento</option>
-        <option value="libero" data-en="Free completion">Completamento libero</option>
+<section class="prompt">
+  <div class="field">
+    <div class="header"><label for="question" id="lbl-question" data-en="Question">Domanda</label>
+      <select id="mode" aria-label="Formato dell'input" data-en-label="Input format">
+        <option value="direct" data-en="Chat, direct answer">Chat, risposta diretta</option>
+        <option value="think" data-en="Chat, with reasoning">Chat, con ragionamento</option>
+        <option value="free" data-en="Free completion">Completamento libero</option>
       </select></div>
-    <textarea id="domanda" rows="3"></textarea>
-    <span class="nota" id="nota-modo"></span>
+    <textarea id="question" rows="3"></textarea>
+    <span class="note" id="note-mode"></span>
   </div>
-  <div class="campo">
-    <div class="testa"><label for="risposta" id="et-risposta" data-en="Answer so far">Risposta fin qui</label><button class="link" id="pulisci-r" data-en="Clear">Svuota</button></div>
-    <textarea id="risposta" rows="3"></textarea>
-    <div class="riga"><button class="primo" id="uno" data-en="Draw a token">Estrai un token</button><button id="corri" data-en="Continue">Continua</button><button id="annulla" data-en="Remove last">Togli l'ultimo</button></div>
+  <div class="field">
+    <div class="header"><label for="answer" id="lbl-answer" data-en="Answer so far">Risposta fin qui</label><button class="link" id="clear-r" data-en="Clear">Svuota</button></div>
+    <textarea id="answer" rows="3"></textarea>
+    <div class="row"><button class="primary" id="draw-one" data-en="Draw a token">Estrai un token</button><button id="autorun" data-en="Continue">Continua</button><button id="undo" data-en="Remove last">Togli l'ultimo</button></div>
   </div>
-  <details id="ingresso"><summary><span data-en="What the model really reads:">Che cosa legge davvero il modello:</span> <span id="n-token">0</span> <span data-en="tokens">token</span></summary><div id="token" class="gettoni"></div></details>
+  <details id="prompt"><summary><span data-en="What the model really reads:">Che cosa legge davvero il modello:</span> <span id="n-token">0</span> <span data-en="tokens">token</span></summary><div id="token" class="chips"></div></details>
 </section>
 <main>
-  <nav id="schede" role="tablist" aria-orientation="vertical"></nav>
-  <div class="lavoro">
-    <div id="avviso" class="avviso" role="alert" hidden></div>
-    <div id="spenti-barra" class="avviso" hidden></div>
-    <div id="vista"></div>
+  <nav id="tabs" role="tablist" aria-orientation="vertical"></nav>
+  <div class="workspace">
+    <div id="warning" class="warning" role="alert" hidden></div>
+    <div id="disabled-bar" class="warning" hidden></div>
+    <div id="view"></div>
   </div>
 </main>
 <div id="pop" class="pop" hidden></div>
