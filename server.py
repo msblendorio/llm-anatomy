@@ -24,7 +24,7 @@ from engine.structure import struttura
 from engine.tokenizer import Tokenizzatore
 from engine.transformer import Modello, compatibile, softmax
 
-PORTA = int(os.environ.get("PORTA", 8420))
+PORT = int(os.environ.get("PORT", 8420))
 WEB = Path(__file__).parent / "web"
 MAX_T = 1024       # context tokens accepted by the X-ray engine
 FRASE = 20         # maximum tokens to complete the sentence in "What it knows"
@@ -529,7 +529,7 @@ class Gestore(BaseHTTPRequestHandler):
 
     def _ammesso(self):
         """Only this page may use the server: blocks other sites open in the browser."""
-        locali = {f"127.0.0.1:{PORTA}", f"localhost:{PORTA}"}
+        locali = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
         o = self.headers.get("Origin")
         return self.headers.get("Host") in locali and (o is None or o.split("://")[-1] in locali)
 
@@ -699,7 +699,7 @@ def somiglia(r):
 
 def apri_finestra(url):
     """Dedicated fixed-size Chrome window; without Chrome, a tab in the default browser."""
-    misura = os.environ.get("FINESTRA", "1440x900")
+    misura = os.environ.get("WINDOW", "1440x900")
     # the page applies the size: if Chrome is already open, --window-size is ignored
     if sys.platform != "darwin" or subprocess.run(["open", "-na", "Google Chrome", "--args", f"--app={url}/#finestra={misura}"],
                                                   capture_output=True).returncode:
@@ -709,12 +709,12 @@ def apri_finestra(url):
 if __name__ == "__main__":
     ThreadingHTTPServer.daemon_threads = True
     try:
-        s = ThreadingHTTPServer(("127.0.0.1", PORTA), Gestore)
+        s = ThreadingHTTPServer(("127.0.0.1", PORT), Gestore)
     except OSError:
-        sys.exit(f"Port {PORTA} is in use: LLM Anatomy may already be open. Otherwise: PORTA=8421 ./start.command")
-    print(f"LLM Anatomy at http://127.0.0.1:{PORTA}  (Ctrl+C to quit)")
+        sys.exit(f"Port {PORT} is in use: LLM Anatomy may already be open. Otherwise: PORT=8421 ./start.command")
+    print(f"LLM Anatomy at http://127.0.0.1:{PORT}  (Ctrl+C to quit)")
     if "--no-browser" not in sys.argv:
-        threading.Timer(.6, apri_finestra, [f"http://127.0.0.1:{PORTA}"]).start()
+        threading.Timer(.6, apri_finestra, [f"http://127.0.0.1:{PORT}"]).start()
     try:
         s.serve_forever()
     except KeyboardInterrupt:

@@ -62,9 +62,9 @@ Start from the **Architecture** tab, then follow a token's journey in the menu o
 | Problem | Solution |
 |---|---|
 | "Ollama is not responding" | Open Ollama and try again |
-| "Port 8420 is in use" | The app may already be open. Otherwise: `PORTA=8421 bash start.command` |
+| "Port 8420 is in use" | The app may already be open. Otherwise: `PORT=8421 bash start.command` |
 | The model is slow or there is not enough memory | Choose a smaller one: with internal computations you need about 4 GB of RAM per billion parameters |
-| The window is too large or too small | `FINESTRA=1200x800 bash start.command` (with Google Chrome) |
+| The window is too large or too small | `WINDOW=1200x800 bash start.command` (with Google Chrome) |
 
 ## Reading the code
 
