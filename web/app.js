@@ -186,7 +186,7 @@ const VIEWS = {};
 function render() {
   clearInterval(animation); animation = null; hidePop();
   if (!isVisible(S.tab)) S.tab = 'architecture';
-  $('#question').closest('section').hidden = embedding() && !S.xray || decision() || S.tab === 'similarity'; // boxes not needed here
+  $('#question').closest('section').hidden = noModel() || embedding() && !S.xray || decision() || S.tab === 'similarity'; // boxes not needed here
   const entries = l => l.filter(x => isVisible(x[0])).map(([k, t]) => `<button role="tab" data-s="${k}" aria-selected="${S.tab === k}">${t}</button>`).join('');
   const focused = document.activeElement?.dataset.s;
   $('#tabs').innerHTML = `<div class="route"><p class="gr">${tx(`Il percorso di un token`, `A token's journey`)}</p>${entries(ROUTE_TABS)}</div><div><p class="gr">${tx(`Mettilo alla prova`, `Put it to the test`)}</p>${entries(TEST_TABS)}</div>`;
@@ -195,6 +195,7 @@ function render() {
   sb.hidden = !S.disabled.size;
   sb.innerHTML = `${tx(`Pezzi spenti: `, `Parts switched off: `)}<b>${[...S.disabled].map(disabledLabel).join(', ')}</b>${tx(`. Tutte le schede mostrano il modello modificato. `, `. Every tab shows the modified model. `)}<button class="link" id="enable-all">${tx(`Riaccendi tutto`, `Switch all back on`)}</button>`;
   const v = $('#view'); v.dataset.sch = S.tab;
+  if (noModel()) return welcome(v);
   if (S.opening && S.tab !== 'exercises') {
     const x = S.models.find(m => m.name === S.model);
     v.innerHTML = `<h2>${tx(`Carico ${esc(S.model)}…</h2>`, `Loading ${esc(S.model)}…</h2>`)}<p>${tx(`${S.xray ? 'LLM Anatomy apre' : 'Ollama carica in memoria'} ${num(x.gb, 1)} GB di pesi: `, `${S.xray ? 'LLM Anatomy is opening' : 'Ollama is loading into memory'} ${num(x.gb, 1)} GB of weights: `)}<b id="seconds">0 s</b>.${x.gb > 15 ? tx(' Con un modello così grande possono volerci decine di secondi.', ' With a model this large it can take tens of seconds.') : ''}</p>`;
@@ -206,6 +207,20 @@ function render() {
 }
 const disabledLabel = k => { const [l, p] = k.split('.'); return `layer ${l} ${p === 'mlp' ? experts() ? tx('esperti', 'experts') : 'MLP' : p === 'attn' ? 'attention' : 'head ' + p.slice(1)}`; };
 
+// first start: Ollama is missing or closed (S.offline = the error), or it has no models yet
+const noModel = () => !S.model && !!(S.offline || S.modelsSignature);
+function welcome(v) {
+  v.innerHTML = S.offline ? `<h2>${tx('Per cominciare serve Ollama', 'To begin you need Ollama')}</h2>
+    <p>${tx('Ollama è un programma gratuito che scarica i modelli e li fa funzionare sul tuo computer. LLM Anatomy apre quei modelli e ti mostra come sono fatti.', 'Ollama is a free program that downloads models and runs them on your computer. LLM Anatomy opens those models and shows you how they are made.')}</p>
+    <ol><li>${tx('Se non ce l\'hai, scaricalo da', 'If you do not have it, download it from')} <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a>.</li>
+    <li>${tx('Aprilo: questa pagina va avanti da sola entro pochi secondi.', 'Open it: this page moves on by itself within a few seconds.')}</li></ol>
+    <p class="note">${esc(S.offline)}</p>`
+    : `<h2>${tx('Scarica il primo modello', 'Download your first model')}</h2>
+    <p>${tx('Ollama è pronto, ma non ha ancora modelli. Scegline uno: si apre da solo appena è scaricato. Il primo è il più adatto per iniziare: è piccolo e mostra tutti i suoi calcoli.', 'Ollama is ready, but it has no models yet. Choose one: it opens by itself as soon as it is downloaded. The first is the best to start with: it is small and shows all of its computations.')}</p>
+    <div class="row">${downloadButtons(true)}</div><p id="downloading" class="note" role="status"></p>`;
+}
+const downloadButtons = first => S.suggested.filter(c => !S.models.some(x => x.name === c[0])).map((c, i) => `<button ${first && !i ? 'class="primary" ' : ''}data-download="${c[0]}">${c[0]} · ${tx(c[1], c[1].replace(',', '.'))}</button>`).join('');
+
 function needsXray(v) {
   const m = S.models.find(x => x.name === S.model), ready = S.models.filter(x => x.xray);
   v.innerHTML = `${S.data ? `<h2>${esc(S.model)}${decision() || embedding() ? '' : tx(' è caricato in Ollama e pronto', ' is loaded in Ollama and ready')}</h2>
@@ -215,7 +230,7 @@ function needsXray(v) {
     ${m ? `<p><b>${esc(m.name)}</b>: ${esc(m.reason || '')}.</p>` : ''}
     ${ready.length ? `<h3>${tx(`Pronti sul tuo computer`, `Ready on your computer`)}</h3><div class="row">${ready.map(x => `<button data-use="${esc(x.name)}">${esc(x.name)}${x.embedding ? ' (embedding)' : ''}</button>`).join('')}</div>` : ''}
     <h3>${tx(`Da scaricare con Ollama`, `To download with Ollama`)}</h3><p class="note">${tx(`Bastano modelli piccoli: il meccanismo è lo stesso dei grandi.`, `Small models are enough: the mechanism is the same as in large ones.`)}</p>
-    <div class="row">${S.suggested.filter(c => !S.models.some(x => x.name === c[0])).map(c => `<button data-download="${c[0]}">${c[0]} · ${tx(c[1], c[1].replace(',', '.'))}</button>`).join('')}</div><p id="downloading" class="note"></p>`;
+    <div class="row">${downloadButtons()}</div><p id="downloading" class="note"></p>`;
   const nm = S.model, sc = S.tab; // the real structure can be shown anyway
   if (S.data) structureOf(nm).then(s => {
     const el = $('#how'); if (!el || S.model !== nm || S.tab !== sc) return;
@@ -1124,7 +1139,7 @@ async function download(m) {
   const progress = t => { const q = $('#downloading'); if (q) q.textContent = t; };
   try {
     await stream('download', { model: m }, e => progress(e.total ? `${m}: ${num((e.completed || 0) / e.total * 100, 0)}%` : `${m}: ${e.status}`));
-    await models(); use(m);
+    await models(); if (S.model !== m) use(m); // watch() may have opened it already
   } catch (e) { progress(e.message); document.querySelectorAll('[data-download]').forEach(b => { b.disabled = false; }); }
 }
 const show = e => {
@@ -1204,8 +1219,14 @@ function firstModel() {
   if (m) use(m.name);
   return m;
 }
+async function connect() {
+  const before = S.offline, had = !!S.modelsSignature;
+  try { await models(); S.offline = null; } catch (e) { S.offline = e.message; } // Ollama is off: watch() tries again
+  if (S.model) return;
+  if (S.offline || !restore() && !firstModel()) { if (S.offline !== before || !had) render(); } // only on change: a download may be showing its progress
+}
 async function watch() { // a model downloaded or removed while the app is open shows up by itself
-  if (!document.hidden) try { await models(); if (!S.model) firstModel(); } catch { /* Ollama is off: try again */ }
+  if (!document.hidden) await connect();
   setTimeout(watch, 5000);
 }
 { // initial size of the dedicated window (server.py, open_window); in a normal tab resizeTo does nothing
@@ -1226,8 +1247,7 @@ async function watch() { // a model downloaded or removed while the app is open 
   $('#question').value = S.question; $('#answer').value = S.answer;
   render(); resources();
   try {
-    SOURCE = await api('source'); await models();
-    if (!restore() && !firstModel()) warn(tx('Ollama non ha modelli. Scaricane uno: <code>ollama pull qwen3:0.6b</code>. Comparirà qui da solo.', 'Ollama has no models. Download one: <code>ollama pull qwen3:0.6b</code>. It will show up here by itself.'));
+    SOURCE = await api('source'); await connect();
   } catch (e) { warn(esc(e.message)); }
   setTimeout(watch, 5000);
 })();

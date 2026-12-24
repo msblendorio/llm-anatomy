@@ -14,7 +14,7 @@ A local web app that shows the architecture of the models you have in [Ollama](h
 
 ## 1. Install Ollama and download a model
 
-Download Ollama from [ollama.com/download](https://ollama.com/download) and open it. Then, from the terminal:
+Download Ollama from [ollama.com/download](https://ollama.com/download) and open it. If you have no models yet, the app offers to download one with a click. Or, from the terminal:
 
 ```bash
 ollama pull qwen3:0.6b
@@ -30,6 +30,12 @@ This is the recommended model to start with: it is small, and the app can show a
 | `llama3.2:1b` | 1.3 GB | The Llama family |
 | `qwen3-embedding:0.6b` | 639 MB | Embedding: turns a text into a vector |
 | `tev1:0.8b` | 1.5 GB | Decision: chooses among given options |
+
+GGUF models from [Hugging Face](https://huggingface.co/models?library=gguf) work too, once downloaded through Ollama. For example:
+
+```bash
+ollama pull hf.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M
+```
 
 Useful commands: `ollama list` lists the downloaded models, `ollama rm name` deletes one. The full catalog is at [ollama.com/library](https://ollama.com/library).
 
@@ -61,7 +67,8 @@ Start from the **Architecture** tab, then follow a token's journey in the menu o
 
 | Problem | Solution |
 |---|---|
-| "Ollama is not responding" | Open Ollama and try again |
+| "Ollama is not responding" | Open Ollama: at startup the page then moves on by itself, otherwise try again |
+| `http: no Location header in response` while downloading from Hugging Face | An error between Ollama and that repository: try the same model from another one |
 | "Port 8420 is in use" | The app may already be open. Otherwise: `PORT=8421 bash start.command` |
 | The model is slow or there is not enough memory | Choose a smaller one: with internal computations you need about 4 GB of RAM per billion parameters |
 | The window is too large or too small | `WINDOW=1200x800 bash start.command` (with Google Chrome) |
