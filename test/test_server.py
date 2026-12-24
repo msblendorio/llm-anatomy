@@ -1,4 +1,4 @@
-"""Le lettere "NaN" dentro il base64 non vanno toccate; i numeri NaN diventano null."""
+"""The letters "NaN" inside base64 must be left alone; NaN numbers become null."""
 import json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from server import in_json
@@ -7,7 +7,7 @@ assert json.loads(in_json({"b": "abNaNcd=", "x": [float("nan"), 1.5], "t": "è N
     "b": "abNaNcd=", "x": [None, 1.5], "t": "è NaN, sì"}
 print("OK")
 
-# parole(): 1-9-3-2 vince sulla scelta golosa (1-9-5, piu' probabile al terzo passo ma poi dispersa)
+# parole(): 1-9-3-2 beats the greedy choice (1-9-5, more likely at the third step but then scattered)
 from server import parole
 ALBERO = {"": {"1": .9, " la": .1}, "1": {"9": 1}, "19": {"5": .55, "3": .45}, "193": {"2": 1}, "1932": {".": 1},
           "195": {str(i): .1 for i in range(10)}, " la": {" ": 1}}

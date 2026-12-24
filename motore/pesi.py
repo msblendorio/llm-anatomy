@@ -1,11 +1,11 @@
-"""Trova e legge i pesi dei modelli che Ollama ha gia' scaricato.
+"""Finds and reads the weights of the models Ollama has already downloaded.
 
-Ollama tiene i modelli in ~/.ollama/models:
-  manifests/<registro>/<spazio>/<nome>/<tag>   JSON con l'elenco dei pezzi
-  blobs/sha256-...                             i pezzi; quello grande e' un file GGUF
+Ollama keeps the models in ~/.ollama/models:
+  manifests/<registry>/<namespace>/<name>/<tag>   JSON listing the pieces
+  blobs/sha256-...                                the pieces; the big one is a GGUF file
 
-Un GGUF e': intestazione, metadati (chiave -> valore), elenco dei tensori, dati.
-Qui viene solo letto (mmap in sola lettura), mai modificato.
+A GGUF is: header, metadata (key -> value), tensor list, data.
+Here it is only read (read-only mmap), never modified.
 """
 from __future__ import annotations
 
@@ -17,11 +17,13 @@ from pathlib import Path
 
 import numpy as np
 
+from . import tx
+
 CARTELLA = Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
 
 
 def pezzi(nome: str) -> list[dict]:
-    """'qwen3:0.6b' -> i pezzi elencati nel manifesto, lista vuota se il modello non c'e'."""
+    """'qwen3:0.6b' -> the pieces listed in the manifest, empty list if the model is missing."""
     base, _, tag = nome.rpartition(":")
     if not base or "/" in tag:
         base, tag = nome, "latest"
@@ -43,12 +45,12 @@ def file_di(pezzo: dict) -> Path:
 
 
 def trova_gguf(nome: str) -> Path | None:
-    """'qwen3:0.6b' -> percorso del file GGUF, None se il modello non e' in quel formato."""
+    """'qwen3:0.6b' -> path of the GGUF file, None if the model is not in that format."""
     p = next((file_di(x) for x in pezzi(nome) if x.get("mediaType") == "application/vnd.ollama.image.model"), None)
     return p if p and p.exists() else None
 
 
-# codice del tipo -> formato struct, per i metadati GGUF
+# type code -> struct format, for the GGUF metadata
 _SCALARI = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
 
 
@@ -57,18 +59,18 @@ class GGUF:
         with open(percorso, "rb") as f:
             self.mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         if self.mm[:4] != b"GGUF":
-            raise ValueError("Il file non e' un GGUF")
+            raise ValueError(tx("Il file non e' un GGUF", "The file is not a GGUF"))
         self._p = 4
         versione = self._num("I")
         if versione < 2:
-            raise ValueError(f"GGUF versione {versione} non supportata")
+            raise ValueError(tx(f"GGUF versione {versione} non supportata", f"GGUF version {versione} not supported"))
         n_tensori, n_meta = self._num("Q"), self._num("Q")
         self.meta = {}
         for _ in range(n_meta):
             chiave = self._str()
             self.meta[chiave] = self._valore(self._num("I"))
             if solo_meta and chiave.startswith("tokenizer."):
-                break  # il vocabolario e' lungo: per la sola scheda del modello non serve
+                break  # the vocabulary is long: the model card alone does not need it
         self.tensori = {}
         if solo_meta:
             return
@@ -105,10 +107,10 @@ class GGUF:
         return self._num(_SCALARI[t])
 
     def tensore(self, nome: str) -> np.ndarray:
-        """Legge un tensore e lo riporta in float32.
+        """Reads a tensor and converts it back to float32.
 
-        I pesi su disco sono di solito quantizzati (Q8_0, Q4_K_M...): pochi bit per numero
-        e un fattore di scala per ogni blocchetto. Dequantizzare = rimoltiplicare per la scala.
+        Weights on disk are usually quantized (Q8_0, Q4_K_M...): a few bits per number
+        and a scaling factor for each small block. Dequantizing = multiplying by the scale again.
         """
         from gguf import GGMLQuantizationType as T
         from gguf import quants
@@ -131,4 +133,4 @@ class GGUF:
         try:
             return T(grande[1]).name
         except ValueError:
-            return f"tipo {grande[1]}"
+            return tx(f"tipo {grande[1]}", f"type {grande[1]}")

@@ -1,7 +1,7 @@
-/* Ogni colore ha un significato, uguale in tutte le schede e sempre accompagnato da un'etichetta:
-   petrolio = residuo, positivo, comandi; ruggine = negativo, tolto;
-   blu = token ed embedding, magenta = attention, giallo = MLP, verde = uscita (logit e probabilita');
-   dentro l'attention: arancio = Q, viola = K, verde acqua = V. */
+/* Each color has one meaning, the same in every tab and always paired with a label:
+   teal = residual, positive, controls; rust = negative, removed;
+   blue = tokens and embeddings, magenta = attention, yellow = MLP, green = output (logits and probabilities);
+   inside the attention: orange = Q, purple = K, aqua = V. */
 :root{--barra:#24566a;--fondo:#edf1f2;--piano:#fff;--testo:#15242c;--tenue:#566871;--linea:#ced8dc;--acc:#0a6c7d;--su-acc:#fff;--caldo:#b9501c;--su-caldo:#fff;--avv:#fbeadf;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;--tok:#257de0;--att:#c2347c;--mlp:#d99a00;--usc:#008a17;--q:#e0601a;--k:#6a4ce2;--v:#00a888;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 @media(prefers-color-scheme:dark){:root{--barra:#1d3a46;--fondo:#0e161a;--piano:#162126;--testo:#e3ecef;--tenue:#94a7af;--linea:#2c3c44;--acc:#57c0d1;--su-acc:#06252b;--caldo:#f0905a;--su-caldo:#2b1002;--avv:#38261b;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;--tok:#338ced;--att:#e0609c;--mlp:#c98500;--usc:#0a9a70;--q:#e76624;--k:#9887ef;--v:#00a888}}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -9,9 +9,10 @@ body{margin:0;background:var(--fondo);color:var(--testo);font:15px/1.55 system-u
 .barra-stato{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;padding:9px 24px;background:var(--barra);color:#e6f0f3;font-size:12.5px}
 .barra-stato .et{display:block;color:#c3d5dc}
 .barra-stato b{font:600 15px var(--mono);margin-right:6px}.barra-stato span{color:#d3e1e6}
-.barra-stato .mod{margin-right:auto;min-width:200px}
+.barra-stato .mod{flex:1 1 200px;min-width:200px}
 .barra-stato select{font:600 18px var(--mono);background:var(--barra);color:#fff;border:0;border-bottom:1px solid #7fa3b0;border-radius:0;padding:1px 4px 2px 0;max-width:100%;display:block}
 .barra-stato #scheda{display:block;font-family:var(--mono);font-size:11.5px;margin-top:2px}
+.barra-stato button{background:none;color:#fff;border-color:#7fa3b0;padding:5px 12px}.barra-stato button:hover{border-color:#fff}
 .barra-stato canvas{width:80px;height:34px}
 .met{display:inline-block;width:44px;height:5px;background:rgb(255 255 255/.25);vertical-align:middle}.met i{display:block;height:100%;background:#7fd6e4}
 .ingresso{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;padding:16px 24px 12px;background:var(--piano);border-bottom:1px solid var(--linea)}
@@ -23,13 +24,13 @@ nav .gr{font-size:12.5px;color:var(--tenue);margin:0 0 6px}nav .gr+*{margin-top:
 nav button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:0;padding:8px 10px 8px 24px;font-weight:500;position:relative;color:var(--tenue)}
 nav button:hover{color:var(--testo);background:none}
 nav button[aria-selected=true]{color:var(--testo);font-weight:700}
-/* le voci del primo gruppo sono il percorso dei dati: una linea le collega */
+/* the first group's items are the path of the data: a line connects them */
 nav .via{margin-bottom:22px}
 nav .via button::before{content:"";position:absolute;left:5px;top:0;bottom:0;width:2px;background:var(--linea)}
 nav .via button:first-of-type::before{top:50%}nav .via button:last-of-type::before{bottom:50%}
 nav button::after{content:"";position:absolute;left:1px;top:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:var(--fondo);border:2px solid var(--tinta)}
 nav button[aria-selected=true]::after{background:var(--tinta);box-shadow:0 0 0 3px color-mix(in srgb,var(--tinta) 28%,transparent)}
-/* --tinta: il colore della scheda, usato da pallino, titolo e barre */
+/* --tinta: the tab's color, used by dot, title and bars */
 :root{--tinta:var(--acc)}
 [data-s=mappa],[data-sch=mappa]{--tinta:var(--tok)}[data-s=attention],[data-sch=attention]{--tinta:var(--att)}[data-s=blocco],[data-sch=blocco]{--tinta:var(--mlp)}
 [data-s=prossimo],[data-sch=prossimo],[data-s=sampling],[data-sch=sampling]{--tinta:var(--usc)}
@@ -94,7 +95,7 @@ canvas.str{width:100%;height:16px;display:block;image-rendering:pixelated}
 .teste button.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}.teste canvas{width:58px;height:58px;image-rendering:pixelated}
 .chiavi{max-height:440px;overflow:auto}.chiavi table{width:100%}.chiavi tbody tr{cursor:pointer}.chiavi tbody tr:hover,.chiavi tr.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .chiavi thead th{position:sticky;top:0;background:var(--fondo)}
-/* il residuo e' la colonna portante a sinistra; attention e MLP sono deviazioni rientrate */
+/* the residual is the main column on the left; attention and MLP are indented detours */
 .flusso details{margin-left:46px;padding-left:18px}
 .flusso{border-left:6px solid var(--acc);padding-left:0;margin:10px 0}
 .stadio{padding:10px 0 10px 18px}.stadio:not(.res){margin-left:46px;padding-right:14px;border-left:5px solid var(--tinta);background:color-mix(in srgb,var(--tinta) 9%,transparent)}

@@ -1,5 +1,5 @@
-"""Confronta il motore con HuggingFace transformers su modelli minuscoli a pesi casuali.
-Serve: pip install torch transformers. Uso: python test/test_riferimento.py
+"""Compares the engine with HuggingFace transformers on tiny models with random weights.
+Needs: pip install torch transformers. Usage: python test/test_riferimento.py
 """
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -35,7 +35,7 @@ for nome, cfg in CASI.items():
         if "norm" in n:
             p.data += torch.randn_like(p) * .2
         else:
-            p.data *= 6  # quelli iniziali sono minuscoli: MLP, esperti e attention non conterebbero
+            p.data *= 6  # the initial ones are tiny: MLP, experts and attention would not count
     arch = nome.split("+")[0]
     f = tempfile.mktemp(suffix=".gguf")
     w = gguf.GGUFWriter(f, arch)
@@ -65,11 +65,11 @@ for nome, cfg in CASI.items():
                     w.add_tensor(f"blk.{i}.ffn_{k}_exps.weight", np.ascontiguousarray(x))
                 continue
             g = f"blk.{i}.{mappa[base]}.{suff}"
-            if arch in ("llama", "granitemoe") and base[-6:] in ("q_proj", "k_proj"):  # permutazione del convertitore
+            if arch in ("llama", "granitemoe") and base[-6:] in ("q_proj", "k_proj"):  # the converter's permutation
                 h = 4 if "q_proj" in base else 2
                 a = a.reshape(h, 2, a.shape[0] // h // 2, -1).swapaxes(1, 2).reshape(a.shape)
         if arch == "gemma3" and "norm" in g:
-            a = a + 1  # come fa il convertitore di Gemma
+            a = a + 1  # as Gemma's converter does
         w.add_tensor(g, np.ascontiguousarray(a))
     if "rope" in nome:
         inv = hf.model.rotary_emb.inv_freq.numpy()
@@ -87,14 +87,14 @@ for nome, cfg in CASI.items():
     for l in range(7):
         x = m.layer(l, x, traccia=tr)
         assert np.abs(tr["pesi"] - o.attentions[l][0].numpy()).max() < 1e-4, (nome, l)
-    cache = m.nuova_cache()  # con la KV cache il risultato non deve cambiare
+    cache = m.nuova_cache()  # with the KV cache the result must not change
     m.avanti(ids[:30], cache)
     for i in ids[30:]:
         con_cache = m.avanti([i], cache)
     err2 = np.abs(con_cache - nostro).max()
     print(f"{nome:11} logit {nostro.std():.2f}   errore {err:.1e}   con KV cache {err2:.1e}")
-    assert max(err, err2) < 1e-3 * nostro.std()  # in proporzione: alcuni modelli hanno logit piccoli
-    for pezzo in ("mlp", "attn"):  # il confronto vale solo se ogni pezzo conta davvero nel risultato
+    assert max(err, err2) < 1e-3 * nostro.std()  # proportional: some models have small logits
+    for pezzo in ("mlp", "attn"):  # the comparison is valid only if each part really counts in the result
         assert np.abs(m.avanti(ids, spenti={f"{l}.{pezzo}" for l in range(7)}) - nostro).max() > .05 * nostro.std()
     os.unlink(f)
 print("OK")

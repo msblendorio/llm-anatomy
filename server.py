@@ -1,4 +1,4 @@
-"""LLM Anatomy: server locale. Avvio: python server.py, poi http://127.0.0.1:8420"""
+"""LLM Anatomy: local server. Start it with python server.py, then open http://127.0.0.1:8420"""
 from __future__ import annotations
 
 import base64
@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import psutil
 
-from motore import ollama
+from motore import LINGUA, ollama, tx
 from motore.campionamento import estrai, filtra
 from motore.pesi import CARTELLA, GGUF, trova_gguf
 from motore.struttura import struttura
@@ -26,11 +26,11 @@ from motore.trasformatore import Modello, compatibile, softmax
 
 PORTA = int(os.environ.get("PORTA", 8420))
 WEB = Path(__file__).parent / "web"
-MAX_T = 1024       # token di contesto accettati dal motore a raggi X
-FRASE = 20         # token al massimo per completare la frase in "Che cosa sa"
-LENTE_POS = 24     # posizioni mostrate dalla logit lens
-PROVA = "Il faro stava in cima alla scogliera e la sua luce girava lenta sul mare. Chi passava di notte la contava per non sentirsi solo. "  # circa 40 token
-LUNGHEZZE = (2, 6, 12, 22)  # quante volte ripeterla per il grafico del prefill: da 100 a 900 token circa
+MAX_T = 1024       # context tokens accepted by the X-ray engine
+FRASE = 20         # maximum tokens to complete the sentence in "What it knows"
+LENTE_POS = 24     # positions shown by the logit lens
+PROVA = "Il faro stava in cima alla scogliera e la sua luce girava lenta sul mare. Chi passava di notte la contava per non sentirsi solo. "  # about 40 tokens
+LUNGHEZZE = (2, 6, 12, 22)  # how many times to repeat it for the prefill chart: about 100 to 900 tokens
 CONSIGLIATI = [("qwen3:0.6b", "523 MB"), ("llama3.2:1b", "1,3 GB"), ("gemma3:1b", "815 MB"), ("granite3.1-moe:1b", "1,4 GB")]
 
 
@@ -40,27 +40,27 @@ def b64(a):
 
 
 def in_json(x):
-    """NaN -> null solo fra i numeri: le lettere "NaN" possono comparire per caso anche nel base64."""
+    """NaN -> null only among numbers: the letters "NaN" can also appear by chance in base64."""
     return json.dumps(json.loads(json.dumps(x), parse_constant=lambda _: None), ensure_ascii=False).encode()
 
 
 def continua(pezzo):
-    """Il pezzo prosegue la parola o il numero in corso, invece di chiuderlo?"""
-    return pezzo[:1].isalnum() or pezzo[:1] in ("'", "\u2019", "\ufffd")  # \ufffd: carattere spezzato su piu' token
+    """Does the piece continue the current word or number, instead of closing it?"""
+    return pezzo[:1].isalnum() or pezzo[:1] in ("'", "\u2019", "\ufffd")  # \ufffd: character split across several tokens
 
 
 def parole(passo, largo=5, giri=8):
-    """Le parole (o i numeri) intere piu' probabili, anche se fatte di piu' token: 1, 9, 3, 2 -> 1932.
+    """The most likely whole words (or numbers), even when made of several tokens: 1, 9, 3, 2 -> 1932.
 
-    passo(seq) -> [(id, testo, probabilita')] dei prossimi token dopo la sequenza seq.
-    La probabilita' di una parola e' il prodotto dei suoi token, per la probabilita' che poi finisca li'.
-    ponytail: beam search che segue le 5 strade migliori; una parola che parte da un token raro puo' sfuggire.
+    passo(seq) -> [(id, text, probability)] of the next tokens after the sequence seq.
+    A word's probability is the product of its tokens', times the probability that it then ends there.
+    ponytail: beam search following the 5 best paths; a word starting with a rare token can be missed.
     """
     vive, fatte = [((), "", 1.0)], {}
 
     def chiudi(seq, t, p):
         k = t.strip(" ") or t
-        v = fatte.get(k, (0, 0, seq, t))  # la stessa parola puo' nascere da token diversi: si somma
+        v = fatte.get(k, (0, 0, seq, t))  # the same word can come from different tokens: add them up
         fatte[k] = (v[0] + p, *((p, seq, t) if p > v[1] else v[1:]))
 
     for giro in range(giri):
@@ -78,7 +78,7 @@ def parole(passo, largo=5, giri=8):
             inizio = x[1].lstrip(" ")
             if x[2] <= soglia[0]:
                 break
-            if inizio and not continua(inizio):  # punteggiatura, a capo, fine del testo
+            if inizio and not continua(inizio):  # punctuation, newline, end of the text
                 chiudi(*x)
             else:
                 vive.append(x)
@@ -88,27 +88,27 @@ def parole(passo, largo=5, giri=8):
 
 
 class Anatomia:
-    """Il modello aperto e l'ultima frase analizzata."""
+    """The open model and the last analyzed sentence."""
 
     def __init__(self):
         self.lock = threading.RLock()
         self.nome = self.m = self.tk = self.chiave = None
         self._schede = {}
-        self.kv = 0            # byte della KV cache dell'ultima generazione
-        self._disco = {}       # nome -> byte su disco, dall'elenco di Ollama
+        self.kv = 0            # bytes of the KV cache in the last generation
+        self._disco = {}       # name -> bytes on disk, from Ollama's list
         self._proc = psutil.Process()
 
-    # --- modelli -------------------------------------------------------------
+    # --- models --------------------------------------------------------------
 
     def modelli(self):
         fuori = []
         for x in ollama.leggi("/api/tags", timeout=10).get("models", []):
-            nome, firma = x["name"], x.get("digest")
+            nome, firma = x["name"], (x.get("digest"), LINGUA.get())
             if (nome, firma) not in self._schede:
                 motivo, emb, moe = None, "embed" in nome, False
                 p = trova_gguf(nome)
                 if p is None:
-                    motivo = "i pesi non sono in un file GGUF"
+                    motivo = tx("i pesi non sono in un file GGUF", "the weights are not in a GGUF file")
                 else:
                     try:
                         meta = GGUF(p, solo_meta=True).meta
@@ -116,7 +116,7 @@ class Anatomia:
                         moe = bool(meta.get(f"{meta.get('general.architecture')}.expert_count"))
                         emb = emb or "bert" in meta.get("general.architecture", "")
                     except Exception as e:
-                        motivo = f"file non leggibile ({e})"
+                        motivo = tx(f"file non leggibile ({e})", f"unreadable file ({e})")
                 self._schede[nome, firma] = (motivo, emb, moe)
             self._disco[nome] = x["size"]
             motivo, emb, moe = self._schede[nome, firma]
@@ -130,7 +130,7 @@ class Anatomia:
         self.kv = 0
 
     def rilascia(self, r):
-        """Toglie dalla memoria il modello che la pagina ha appena lasciato."""
+        """Removes from memory the model the page has just left."""
         if not r.get("raggi"):
             ollama.leggi("/api/generate", {"model": r["modello"], "keep_alive": 0}, timeout=30)
         elif self.nome == r["modello"]:
@@ -142,12 +142,12 @@ class Anatomia:
             return
         p = trova_gguf(nome)
         if p is None:
-            raise ValueError(f"Non trovo un file GGUF per {nome}")
+            raise ValueError(tx(f"Non trovo un file GGUF per {nome}", f"Cannot find a GGUF file for {nome}"))
         g = GGUF(p)
         m = Modello(g)
         ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
         if m.n_par * 4 > ram * .6 and m.tieni:
-            raise ValueError(f"{nome} occuperebbe {m.n_par * 4 / 1e9:.0f} GB di RAM in float32: scegli un modello piu' piccolo")
+            raise ValueError(tx(f"{nome} occuperebbe {m.n_par * 4 / 1e9:.0f} GB di RAM in float32: scegli un modello piu' piccolo", f"{nome} would take {m.n_par * 4 / 1e9:.0f} GB of RAM in float32: choose a smaller model"))
         self.libera()
         self.m, self.tk, self.nome = m, Tokenizzatore(g.meta), nome
 
@@ -155,45 +155,45 @@ class Anatomia:
         m = self.m
         return {"nome": self.nome, "arch": m.arch, "L": m.L, "H": m.H, "Hkv": m.Hkv, "d": m.d, "hd": m.hd,
                 "d_ff": m.d_ff, "V": m.V, "ctx": m.ctx, "par": m.n_par, "parti": m.parti(), "quant": m.g.quantizzazione(),
-                "legato": m.legato, "finestra": m.finestra, "avviso": self.tk.avviso,
+                "legato": m.legato, "finestra": m.finestra, "avviso": self.tk.avviso and tx(*self.tk.avviso),
                 "attivazione": "GELU" if m.gemma else "SiLU", "esperti": m.esperti, "attivi": m.attivi,
                 "ragiona": "<think>" in self.tk.id}
 
     def risorse(self, r):
-        """Consumi in questo momento. Non prende il lock: deve rispondere anche mentre si genera."""
+        """Current resource usage. Does not take the lock: it must answer even while generating."""
         nome, v = r["modello"], psutil.virtual_memory()
         try:
             libero = psutil.disk_usage(str(CARTELLA)).free
         except OSError:
             libero = None
         d = {"sis_tot": v.total, "sis_usata": v.total - v.available, "libero": libero, "disco": self._disco.get(nome)}
-        if r.get("raggi"):  # il modello vive dentro questo processo
+        if r.get("raggi"):  # the model lives inside this process
             m = self.m if self.nome == nome else None
             pesi = sum(t.nbytes for t in list(m._w.values())) if m else 0
             return {**d, "ram": self._proc.memory_info().rss if m else 0, "pesi": pesi, "kv": self.kv}
-        for x in ollama.leggi("/api/ps", timeout=5).get("models", []):  # il modello vive in Ollama
+        for x in ollama.leggi("/api/ps", timeout=5).get("models", []):  # the model lives in Ollama
             if nome in (x.get("name"), x.get("model")):
                 return {**d, "ram": x.get("size"), "gpu": x.get("size_vram")}
         return {**d, "ram": 0}
 
-    # --- analisi di una frase ------------------------------------------------
+    # --- sentence analysis ---------------------------------------------------
 
     def ids(self, r):
-        """Costruisce i token: contesto + risposta scritta finora."""
+        """Builds the tokens: context + answer written so far."""
         modo = r.get("modo", "diretta")
         testo = r.get("risposta", "")
         if modo == "libero":
             pre = self.tk.libero(r.get("domanda", ""))
         else:
             pre = self.tk.chat(r.get("domanda", ""), modo == "ragiona")
-        # se la risposta e' nata token per token si usano gli stessi id, senza ritokenizzare
+        # if the answer was produced token by token, reuse the same ids without tokenizing again
         ris = r.get("risposta_ids")
         ris = [int(i) for i in ris if 0 <= int(i) < self.m.V] if ris is not None else self.tk.codifica(testo)
         ids = pre + ris
         if not ids:
-            raise ValueError("Scrivi qualcosa per cominciare")
+            raise ValueError(tx("Scrivi qualcosa per cominciare", "Write something to begin"))
         if len(ids) > MAX_T:
-            raise ValueError(f"Il testo e' di {len(ids)} token: il motore a raggi X arriva a {MAX_T}")
+            raise ValueError(tx(f"Il testo e' di {len(ids)} token: il motore a raggi X arriva a {MAX_T}", f"The text has {len(ids)} tokens: the X-ray engine stops at {MAX_T}"))
         return ids, len(pre)
 
     def analizza(self, r):
@@ -233,7 +233,7 @@ class Anatomia:
         return [[int(i), float(p[i])] for i in np.argsort(-p)[:n]]
 
     def lente(self, r):
-        """Logit lens: a ogni layer applica l'uscita del modello al residuo di quel momento."""
+        """Logit lens: at each layer, applies the model's output to the residual at that point."""
         u, _ = self.analizza(r)
         T = len(u["ids"])
         pos = list(range(max(0, T - LENTE_POS), T))
@@ -247,7 +247,7 @@ class Anatomia:
         return {"pos": pos, "griglia": griglia, "finale": finale, "strada": strada}
 
     def promuove(self, direzioni, n=5):
-        """Quali token spinge in su un vettore sommato al residuo (contributo diretto ai logit)."""
+        """Which tokens a vector added to the residual pushes up (direct contribution to the logits)."""
         s = (direzioni * self.m.w("output_norm.weight")) @ self.m.U.T
         return [[int(i) for i in np.argsort(-riga)[:n]] for riga in np.atleast_2d(s)]
 
@@ -275,7 +275,7 @@ class Anatomia:
         u, l, tr = self.tracciato(r)
         m, T = self.m, len(u["ids"])
         q = min(max(int(r.get("pos", T - 1)), 0), T - 1)
-        if m.esperti:  # i neuroni dei soli esperti scelti per questo token, uno accanto all'altro
+        if m.esperti:  # the neurons of just the experts chosen for this token, side by side
             giu, quote = m.w(f"blk.{l}.ffn_down_exps.weight"), tr["quote"][q]
             accesi = [int(e) for e in np.flatnonzero(quote)]
             Wd = np.concatenate([giu[e] * quote[e] for e in accesi], 1)
@@ -298,22 +298,22 @@ class Anatomia:
                             for i, t in zip(scelti, self.promuove(dir_))]}
 
     def router(self, r):
-        """Quanto conta ogni esperto, per ogni layer e token: [L, T, esperti], 0 = non scelto."""
+        """How much each expert counts, for every layer and token: [L, T, experts], 0 = not chosen."""
         self.carica(r["modello"])
         if not self.m.esperti:
-            raise ValueError("Questo modello non ha esperti")
+            raise ValueError(tx("Questo modello non ha esperti", "This model has no experts"))
         return {"quote": b64(np.stack(self.analizza(r)[0]["quote"]))}
 
     def sonda(self, r):
-        """Le parole intere piu' probabili, la frase completata e, se c'e' un seguito atteso, quanto il modello se lo aspetta e da quale layer."""
+        """The most likely whole words, the completed sentence and, if a continuation is expected, how much the model expects it and from which layer."""
         if not r.get("raggi"):
             return self._sonda_ollama(r)
         self.carica(r["modello"])
         pre, att = self.tk.libero(r["inizio"]), self.tk.codifica(r["atteso"])
         if not pre:
-            raise ValueError("Scrivi un inizio")
+            raise ValueError(tx("Scrivi un inizio", "Write a beginning"))
         if len(pre) + len(att) > MAX_T:
-            raise ValueError("Testo troppo lungo")
+            raise ValueError(tx("Testo troppo lungo", "Text too long"))
         residui, spenti = [], frozenset(r.get("spenti") or [])
         risposta = self._completa(pre, spenti)
         if not att:
@@ -332,14 +332,14 @@ class Anatomia:
         stati = {(): (cache, m.avanti(pre, cache, spenti))}
 
         def passo(seq, n=200):
-            if seq not in stati:  # si riparte dalla KV cache della sequenza piu' corta
+            if seq not in stati:  # restart from the KV cache of the shorter sequence
                 cache = [list(x) for x in stati[seq[:-1]][0]]
                 stati[seq] = (cache, m.avanti([seq[-1]], cache, spenti))
             return [(i, tk.decodifica([i]), p) for i, p in self.primi(stati[seq][1], n)]
 
         trovate = parole(passo)
         seq, scritti = trovate[0][2], []
-        while len(scritti) < FRASE:  # finisce la frase scegliendo sempre il token piu' probabile
+        while len(scritti) < FRASE:  # finishes the sentence always choosing the most likely token
             i, z, _ = next((v for v in passo(seq) if scritti or not continua(v[1])), (None, "", 0))
             if i is None or i in tk.stop:
                 break
@@ -354,7 +354,7 @@ class Anatomia:
         def passo(seq):
             e = next(ollama.genera(modello, "libero", inizio, "".join(seq), {"temp": 0}, 1), None)
             if e and not e[2]:
-                raise RuntimeError("Questo modello non restituisce le probabilita' tramite Ollama")
+                raise RuntimeError(tx("Questo modello non restituisce le probabilita' tramite Ollama", "This model does not return probabilities through Ollama"))
             return [(t, t, float(np.exp(lp))) for t, lp in e[2]] if e else []
 
         trovate = parole(passo)
@@ -372,12 +372,12 @@ class Anatomia:
     def _sonda_ollama(self, r):
         testo, resto, fuori = r["inizio"], r["atteso"], []
         if not testo:
-            raise ValueError("Scrivi un inizio")
+            raise ValueError(tx("Scrivi un inizio", "Write a beginning"))
         risposta = self._completa_ollama(r["modello"], testo)
         while resto and len(fuori) < 24:
             esito = next(ollama.genera(r["modello"], "libero", testo, "", {"temp": 0}, 1), None)
             if not esito or not esito[2]:
-                raise RuntimeError("Questo modello non restituisce le probabilita' tramite Ollama")
+                raise RuntimeError(tx("Questo modello non restituisce le probabilita' tramite Ollama", "This model does not return probabilities through Ollama"))
             primi = esito[2]
             giusto = next(((i, t, lp) for i, (t, lp) in enumerate(primi) if t and resto.startswith(t)), None)
             riga = {"primi": [[t, float(np.exp(lp))] for t, lp in primi[:5]], "strada": None}
@@ -389,18 +389,18 @@ class Anatomia:
             testo, resto = testo + t, resto[len(t):]
         return {**risposta, "token": fuori}
 
-    # --- efficienza ----------------------------------------------------------
+    # --- efficiency ----------------------------------------------------------
 
     def misura(self, r):
-        """Velocita' di lettura (prefill) e di scrittura (decode) su un testo uguale per tutti."""
+        """Reading (prefill) and writing (decode) speed on the same text for every model."""
         n, nome = 64, r["modello"]
-        # il numero in testa cambia ogni volta: altrimenti Ollama riusa la lettura precedente
+        # the number at the start changes every time: otherwise Ollama reuses the previous reading
         prova = lambda volte: f"[{time.time_ns()}] " + PROVA * volte
         testo = prova(10)
         if not r.get("raggi"):
             chiedi = lambda t, k: ollama.leggi("/api/generate", {
                 "model": nome, "raw": True, "stream": False, "prompt": t, "options": {"temperature": 0, "num_predict": k}})
-            chiedi("Ciao", 1)  # carica il modello: il caricamento non fa parte della misura
+            chiedi("Ciao", 1)  # loads the model: loading is not part of the measurement
             def leggi(volte):
                 d = chiedi(prova(volte), 1)
                 return d["prompt_eval_count"], d["prompt_eval_duration"] / 1e6
@@ -410,12 +410,12 @@ class Anatomia:
             letti = d["prompt_eval_count"] - d.get("prompt_eval_cached_count", 0)
             t_leggi, t_scrivi, scritti = d["prompt_eval_duration"] / 1e9, d["eval_duration"] / 1e9, d["eval_count"]
             if min(letti, scritti, t_leggi, t_scrivi) <= 0:
-                raise RuntimeError("Ollama non ha restituito i tempi per questo modello")
+                raise RuntimeError(tx("Ollama non ha restituito i tempi per questo modello", "Ollama did not return timings for this model"))
             return {"letti": letti, "scritti": scritti, "leggi": letti / t_leggi, "scrivi": scritti / t_scrivi, "attesa": t_leggi * 1000,
                     "punti": punti}
         self.carica(nome)
         m, ids = self.m, self.tk.libero(testo)
-        m.avanti(ids[:8])  # porta i pesi in RAM: anche qui il caricamento resta fuori
+        m.avanti(ids[:8])  # brings the weights into RAM: loading is excluded here too
 
         def leggi(volte):
             x, t = self.tk.libero(prova(volte)), time.perf_counter()
@@ -430,7 +430,7 @@ class Anatomia:
             ids.append(int(np.argmax(logit)))
             logit = m.avanti(ids[-1:], cache)
         t2 = time.perf_counter()
-        m.avanti(ids)  # lo stesso token senza KV cache: si rilegge tutto da capo
+        m.avanti(ids)  # the same token without KV cache: everything is read again from the start
         t3 = time.perf_counter()
         letti = len(ids) - n
         return {"letti": letti, "scritti": n, "leggi": letti / (t1 - t0), "scrivi": n / (t2 - t1), "attesa": (t1 - t0) * 1000,
@@ -438,13 +438,13 @@ class Anatomia:
 
     @staticmethod
     def _punti(leggi):
-        """[token letti, ms] per ogni lunghezza: mediana di tre prove."""
+        """[tokens read, ms] for each length: median of three runs."""
         return [sorted((leggi(v) for _ in range(3)), key=lambda x: x[1])[1] for v in LUNGHEZZE]
 
-    # --- generazione ---------------------------------------------------------
+    # --- generation ----------------------------------------------------------
 
     def genera(self, r):
-        """Produce eventi {c: continuazione, t: testo, ...}."""
+        """Yields events {c: continuation, t: text, ...}."""
         n, tot = max(1, min(int(r.get("max", 64)), 1024)), max(1, min(int(r.get("n", 1)), 8))
         conf = r["conf"]
         seme = int(conf.get("seed", 0))
@@ -457,7 +457,7 @@ class Anatomia:
             m, tk, spenti = self.m, self.tk, frozenset(r.get("spenti") or [])
             t0 = time.perf_counter()
             cache0 = m.nuova_cache()
-            logit0 = m.avanti(ids, cache0, spenti)  # prefill: tutto il contesto in un colpo solo
+            logit0 = m.avanti(ids, cache0, spenti)  # prefill: the whole context in one go
             prefill = (time.perf_counter() - t0) * 1000
         self.kv = kv = sum(a.nbytes for x in cache0 for a in x)
         yield {"prefill": round(prefill), "n_ctx": len(ids),
@@ -465,24 +465,24 @@ class Anatomia:
         for c in range(tot):
             rng = np.random.default_rng([seme, c])
             cache, logit, visti = [list(x) for x in cache0], logit0, list(ids)
-            dec, fine, ms = codecs.getincrementaldecoder("utf-8")("replace"), "limite di token", 0
+            dec, fine, ms = codecs.getincrementaldecoder("utf-8")("replace"), tx("limite di token", "token limit"), 0
             for passo in range(n):
                 recenti = visti[-64:]
                 p = filtra(logit, conf, recenti)
                 i = estrai(p, rng)
                 if i in tk.stop:
-                    fine = "fine naturale"
+                    fine = tx("fine naturale", "natural end")
                     break
                 yield {"c": c, "id": i, "t": dec.decode(tk.byte[i]), "ms": round(ms, 1),
                        **self._pagella(logit, i, conf, recenti, lambda j: tk.decodifica([j]))}
                 visti.append(i)
                 self.kv = kv // len(ids) * len(visti)
                 if len(visti) >= MAX_T * 2:
-                    fine = "contesto pieno"
+                    fine = tx("contesto pieno", "context full")
                     break
                 if passo + 1 < n:
                     t0 = time.perf_counter()
-                    logit = m.avanti([i], cache, spenti)  # decode: un token solo, il resto e' in cache
+                    logit = m.avanti([i], cache, spenti)  # decode: a single token, the rest is in the cache
                     ms = (time.perf_counter() - t0) * 1000
             yield {"c": c, "fine": fine}
 
@@ -498,15 +498,15 @@ class Anatomia:
                 nomi = [x for x, _ in voci]
                 pag = self._pagella(np.array([x for _, x in voci]), nomi.index(t), conf, (), nomi.__getitem__)
                 if fuori_lista:
-                    pag["rango"] = None  # oltre il 20esimo: Ollama non dice quale
+                    pag["rango"] = None  # beyond the 20th: Ollama does not say which
                 ora = time.perf_counter()
                 yield {"c": c, "t": t, "ms": round((ora - t0) * 1000, 1), **pag}
                 k, t0 = k + 1, ora
-            yield {"c": c, "fine": "limite di token" if k >= n else "fine naturale"}
+            yield {"c": c, "fine": tx("limite di token", "token limit") if k >= n else tx("fine naturale", "natural end")}
 
     @staticmethod
     def _pagella(logit, i, conf, recenti, nome):
-        """Dati per la finestra sul token: rango, probabilita' prima dei filtri, primi 5."""
+        """Data for the token popup: rank, probability before the filters, top 5."""
         solo_temp = {"temp": conf.get("temp", 1) or 1, "rep": conf.get("rep", 1)}
         p = filtra(logit, solo_temp, recenti)
         primi = np.argpartition(-p, min(5, len(p) - 1))[:5]
@@ -528,10 +528,13 @@ class Gestore(BaseHTTPRequestHandler):
         pass
 
     def _ammesso(self):
-        """Solo questa pagina puo' usare il server: blocca altri siti aperti nel browser."""
+        """Only this page may use the server: blocks other sites open in the browser."""
         locali = {f"127.0.0.1:{PORTA}", f"localhost:{PORTA}"}
         o = self.headers.get("Origin")
         return self.headers.get("Host") in locali and (o is None or o.split("://")[-1] in locali)
+
+    def _lingua(self):
+        LINGUA.set("en" if self.headers.get("X-Lingua") == "en" else "it")
 
     def _manda(self, corpo, tipo="application/json", stato=200):
         if not isinstance(corpo, bytes):
@@ -544,8 +547,9 @@ class Gestore(BaseHTTPRequestHandler):
         self.wfile.write(corpo)
 
     def do_GET(self):
+        self._lingua()
         if not self._ammesso():
-            return self._manda({"errore": "origine non ammessa"}, stato=403)
+            return self._manda({"errore": tx("origine non ammessa", "origin not allowed")}, stato=403)
         file = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                 "/stile.css": ("stile.css", "text/css")}.get(self.path)
         try:
@@ -558,37 +562,38 @@ class Gestore(BaseHTTPRequestHandler):
                     return self._manda({"nome": P.nome, "token": [b.decode("utf-8", "replace") for b in P.tk.byte]})
             if self.path == "/api/codice":
                 return self._manda(P.codice())
-            self._manda({"errore": "non trovato"}, stato=404)
+            self._manda({"errore": tx("non trovato", "not found")}, stato=404)
         except Exception as e:
             self._manda({"errore": str(e)}, stato=400)
 
     def do_POST(self):
-        np.seterr(all="ignore")  # vale per singolo thread: silenzia avvisi innocui del BLAS e di exp
+        self._lingua()
+        np.seterr(all="ignore")  # applies per thread: silences harmless warnings from BLAS and exp
         corpo = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         if not self._ammesso() or "application/json" not in self.headers.get("Content-Type", ""):
-            return self._manda({"errore": "origine non ammessa"}, stato=403)
+            return self._manda({"errore": tx("origine non ammessa", "origin not allowed")}, stato=403)
         try:
             r = json.loads(corpo or b"{}")
         except ValueError:
-            return self._manda({"errore": "JSON non valido"}, stato=400)
-        azione = self.path[5:]  # toglie /api/
+            return self._manda({"errore": tx("JSON non valido", "invalid JSON")}, stato=400)
+        azione = self.path[5:]  # strips /api/
         if azione in ("genera", "scarica"):
             flusso = P.genera(r) if azione == "genera" else self._scarica(r)
             return self._flusso(flusso)
-        if azione == "primi20":  # prossimo token via Ollama
+        if azione == "primi20":  # next token via Ollama
             f = lambda: self._primi20(r)
-        elif azione == "struttura":  # architettura letta dai file: vale per qualsiasi modello
+        elif azione == "struttura":  # architecture read from the files: works for any model
             f = lambda: struttura(r["modello"])
-        elif azione == "somiglia":  # modelli di embedding: quanto si somigliano i testi
+        elif azione == "somiglia":  # embedding models: how alike the texts are
             f = lambda: somiglia(r)
-        elif azione == "decidi":  # modelli decisionali: probabilita' di ogni opzione
+        elif azione == "decidi":  # decision models: probability of each option
             f = lambda: decidi(r)
         elif azione == "risorse":
             f = lambda: P.risorse(r)
         elif azione in ("passo", "lente", "attention", "blocco", "router", "sonda", "rilascia", "misura"):
             f = lambda: getattr(P, azione)(r)
         else:
-            return self._manda({"errore": "non trovato"}, stato=404)
+            return self._manda({"errore": tx("non trovato", "not found")}, stato=404)
         try:
             if azione in ("primi20", "risorse", "struttura", "decidi", "somiglia"):
                 return self._manda(f())
@@ -610,13 +615,13 @@ class Gestore(BaseHTTPRequestHandler):
         if e is None:
             return {"primi": [], "ms": 0}
         if not e[2]:
-            raise RuntimeError("Questo modello non restituisce le probabilita' tramite Ollama")
+            raise RuntimeError(tx("Questo modello non restituisce le probabilita' tramite Ollama", "This model does not return probabilities through Ollama"))
         return {"primi": e[2], "ms": round((time.perf_counter() - t) * 1000)}
 
     @staticmethod
     def _scarica(r):
         if r.get("modello") not in dict(CONSIGLIATI):
-            raise ValueError("Modello non in elenco")
+            raise ValueError(tx("Modello non in elenco", "Model not in the list"))
         with ollama.chiama("/api/pull", {"model": r["modello"], "stream": True}, 3600) as f:
             for riga in f:
                 yield json.loads(riga)
@@ -637,31 +642,31 @@ class Gestore(BaseHTTPRequestHandler):
             except Exception as e:
                 self.wfile.write(json.dumps({"errore": str(e) or type(e).__name__}).encode() + b"\n")
         except (BrokenPipeError, ConnectionResetError):
-            eventi.close()  # l'utente ha premuto Ferma
+            eventi.close()  # the user pressed Stop
 
 
 def domanda_decisione(tipo, domanda, righe):
-    """Righe scritte a mano -> (domanda per l'API di Ollama, nomi delle opzioni nell'ordine dato)."""
+    """Hand-written lines -> (question for the Ollama API, option names in the given order)."""
     if not domanda.strip():
-        raise ValueError("Scrivi la domanda.")
+        raise ValueError(tx("Scrivi la domanda.", "Write the question."))
     q = {"type": tipo, "instructions": domanda.strip()}
-    if tipo == "noul":  # vero o falso
-        return q, ["Vero", "Falso"]
+    if tipo == "noul":  # true or false
+        return q, [tx("Vero", "True"), tx("Falso", "False")]
     righe = [r.strip() for r in righe.splitlines() if r.strip()]
     if not 2 <= len(righe) <= 26:
-        raise ValueError("Servono da 2 a 26 opzioni, una per riga.")
+        raise ValueError(tx("Servono da 2 a 26 opzioni, una per riga.", "Between 2 and 26 options are needed, one per line."))
     if tipo == "score":
         return {**q, "criteria": righe}, righe
     coppie = [(n.strip(), d.strip() or None) for n, _, d in (r.partition(":") for r in righe)]
     nomi = [n for n, _ in coppie]
     if "" in nomi or len(set(nomi)) < len(nomi):
-        raise ValueError("Ogni opzione deve avere un nome, diverso dagli altri.")
+        raise ValueError(tx("Ogni opzione deve avere un nome, diverso dagli altri.", "Every option needs a name, different from the others."))
     return {**q, "criteria": dict(coppie)}, nomi
 
 
 def decidi(r):
     if not r.get("testo", "").strip():
-        raise ValueError("Scrivi il testo da giudicare.")
+        raise ValueError(tx("Scrivi il testo da giudicare.", "Write the text to judge."))
     q, nomi = domanda_decisione(r["tipo"], r.get("domanda", ""), r.get("opzioni", ""))
     t = time.perf_counter()
     d = ollama.leggi("/v1/systemone", {"model": r["modello"], "state": r["testo"], "questions": {"d": q}})
@@ -673,7 +678,7 @@ def decidi(r):
 
 
 def coseno(v):
-    """Somiglianza fra il primo vettore e ognuno degli altri: 1 = stessa direzione."""
+    """Similarity between the first vector and each of the others: 1 = same direction."""
     v = np.asarray(v, dtype=np.float64)
     v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
     return (v[1:] @ v[0]).tolist()
@@ -682,9 +687,9 @@ def coseno(v):
 def somiglia(r):
     altri = [x.strip() for x in r.get("altri", "").splitlines() if x.strip()]
     if not r.get("testo", "").strip() or not altri:
-        raise ValueError("Servono un testo e almeno un altro da confrontare.")
+        raise ValueError(tx("Servono un testo e almeno un altro da confrontare.", "You need a text and at least one other to compare."))
     if len(altri) > 50:
-        raise ValueError("Al massimo 50 testi da confrontare.")
+        raise ValueError(tx("Al massimo 50 testi da confrontare.", "At most 50 texts to compare."))
     t = time.perf_counter()
     d = ollama.leggi("/api/embed", {"model": r["modello"], "input": [r["testo"].strip(), *altri], "truncate": False, "keep_alive": "2m"})
     v = d["embeddings"]
@@ -693,9 +698,9 @@ def somiglia(r):
 
 
 def apri_finestra(url):
-    """Finestra dedicata di Chrome a misura fissa; senza Chrome, una scheda del browser predefinito."""
+    """Dedicated fixed-size Chrome window; without Chrome, a tab in the default browser."""
     misura = os.environ.get("FINESTRA", "1440x900")
-    # la misura la applica la pagina: se Chrome e' gia' aperto, --window-size viene ignorato
+    # the page applies the size: if Chrome is already open, --window-size is ignored
     if sys.platform != "darwin" or subprocess.run(["open", "-na", "Google Chrome", "--args", f"--app={url}/#finestra={misura}"],
                                                   capture_output=True).returncode:
         webbrowser.open(url)
@@ -706,11 +711,11 @@ if __name__ == "__main__":
     try:
         s = ThreadingHTTPServer(("127.0.0.1", PORTA), Gestore)
     except OSError:
-        sys.exit(f"La porta {PORTA} e' occupata: forse LLM Anatomy e' gia' aperta. Altrimenti: PORTA=8421 ./avvia.command")
-    print(f"LLM Anatomy su http://127.0.0.1:{PORTA}  (Ctrl+C per chiudere)")
+        sys.exit(f"Port {PORTA} is in use: LLM Anatomy may already be open. Otherwise: PORTA=8421 ./avvia.command")
+    print(f"LLM Anatomy at http://127.0.0.1:{PORTA}  (Ctrl+C to quit)")
     if "--no-browser" not in sys.argv:
         threading.Timer(.6, apri_finestra, [f"http://127.0.0.1:{PORTA}"]).start()
     try:
         s.serve_forever()
     except KeyboardInterrupt:
-        print("\nChiusa.")
+        print("\nClosed.")

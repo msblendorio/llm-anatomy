@@ -1,4 +1,4 @@
-"""Il campionamento e' scritto due volte (tabella nel browser, generazione nel server): devono coincidere."""
+"""Sampling is written twice (table in the browser, generation in the server): the two must match."""
 import json, os, subprocess, sys
 base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, base)

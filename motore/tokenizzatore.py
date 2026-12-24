@@ -1,16 +1,18 @@
-"""Dal testo ai numeri (token) e ritorno, col vocabolario contenuto nel GGUF.
+"""From text to numbers (tokens) and back, with the vocabulary stored in the GGUF.
 
-Due famiglie:
-  "gpt2"   BPE a livello di byte (Qwen, Llama 3): si parte dai byte e si fondono le coppie
-           nell'ordine imparato in addestramento (lista merges)
-  "llama"  SentencePiece (Gemma, Llama 2): si parte dai caratteri e si fonde ogni volta la
-           coppia col punteggio piu' alto
+Two families:
+  "gpt2"   byte-level BPE (Qwen, Llama 3): starts from the bytes and merges pairs
+           in the order learned during training (merges list)
+  "llama"  SentencePiece (Gemma, Llama 2): starts from the characters and each time merges
+           the pair with the highest score
 """
 from __future__ import annotations
 
 import heapq
 
 import regex
+
+from . import tx
 
 _CONTR = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)"
 _MODERNO = (_CONTR + r"|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}%s| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+")
@@ -20,13 +22,13 @@ DIVISORI = {
     "llama-bpe": _MODERNO % "{1,3}",
     "llama3": _MODERNO % "{1,3}",
     "smollm": _GPT2 % "",
-    "refact": r"\p{N}|'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?[^\s\p{L}\p{N}]+|\s+(?=\p{N})|\s+(?!\S)|\s+",  # una cifra per volta, senza spazio
+    "refact": r"\p{N}|'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?[^\s\p{L}\p{N}]+|\s+(?=\p{N})|\s+(?!\S)|\s+",  # one digit at a time, without the space
     "gpt-2": _GPT2 % "+",
 }
 
 
 def _byte_unicode():
-    """GPT-2 scrive ogni byte come un carattere visibile: lo spazio diventa 'Ġ', ecc."""
+    """GPT-2 writes every byte as a visible character: the space becomes 'Ġ', etc."""
     ok = [*range(33, 127), *range(161, 173), *range(174, 256)]
     mappa = {b: chr(b) for b in ok}
     n = 0
@@ -42,7 +44,7 @@ U2B = {u: b for b, u in B2U.items()}
 
 
 def fondi(simboli: list[str], costo) -> list[str]:
-    """Fonde coppie vicine finche' si puo'. costo(a, b) -> priorita' (minore = prima) o None."""
+    """Merges neighboring pairs as long as possible. costo(a, b) -> priority (lower = sooner) or None."""
     s = list(simboli)
     n = len(s)
     succ, prec = list(range(1, n + 1)), list(range(-1, n - 1))
@@ -59,7 +61,7 @@ def fondi(simboli: list[str], costo) -> list[str]:
         _, i, a, b = heapq.heappop(coda)
         j = succ[i] if s[i] is not None else n
         if s[i] != a or j >= n or s[j] != b:
-            continue  # voce superata da una fusione precedente
+            continue  # entry outdated by an earlier merge
         s[i], s[j] = a + b, None
         succ[i] = succ[j]
         if succ[j] < n:
@@ -84,14 +86,15 @@ class Tokenizzatore:
         self.avviso = None
         if self.tipo == "gpt2":
             if self.pre not in DIVISORI:
-                self.avviso = f"Pre-tokenizzatore '{self.pre}' non noto: la divisione in token puo' differire da Ollama."
+                self.avviso = (f"Pre-tokenizzatore '{self.pre}' non noto: la divisione in token puo' differire da Ollama.",
+                               f"Unknown pre-tokenizer '{self.pre}': the split into tokens may differ from Ollama.")
             self._re = regex.compile(DIVISORI.get(self.pre, DIVISORI["qwen2"]))
             self.rango = {tuple(m.split(" ", 1)): i for i, m in enumerate(meta["tokenizer.ggml.merges"])}
         elif self.tipo == "llama":
             self.punti = meta["tokenizer.ggml.scores"]
             self.spazio_iniziale = meta.get("tokenizer.ggml.add_space_prefix", True)
         else:
-            raise ValueError(f"Tokenizzatore '{self.tipo}' non supportato")
+            raise ValueError(tx(f"Tokenizzatore '{self.tipo}' non supportato", f"Tokenizer '{self.tipo}' not supported"))
         self._cache = {}
         self.bos = meta.get("tokenizer.ggml.bos_token_id")
         self.usa_bos = meta.get("tokenizer.ggml.add_bos_token",
@@ -116,7 +119,7 @@ class Tokenizzatore:
         return t.replace("▁", " ").encode()
 
     def codifica(self, testo: str, speciali: bool = False) -> list[int]:
-        """speciali=True riconosce i marcatori come <|im_start|>; col testo dell'utente resta False."""
+        """speciali=True recognizes markers such as <|im_start|>; it stays False for the user's text."""
         if speciali and self._re_spec:
             ids = []
             for pezzo in self._re_spec.split(testo):
@@ -154,31 +157,31 @@ class Tokenizzatore:
     def decodifica(self, ids) -> str:
         return b"".join(self.byte[i] for i in ids).decode("utf-8", "replace")
 
-    # --- formato della chat -------------------------------------------------
+    # --- chat format --------------------------------------------------------
 
     def chat(self, domanda: str, ragiona: bool) -> list[int]:
-        """Avvolge la domanda nei marcatori che il modello ha visto in addestramento."""
-        sp, tx = lambda s: self.codifica(s, True), self.codifica
+        """Wraps the question in the markers the model saw during training."""
+        sp, cod = lambda s: self.codifica(s, True), self.codifica
         if "<|im_start|>" in self.id:
-            ids = sp("<|im_start|>user\n") + tx(domanda) + sp("<|im_end|>\n<|im_start|>assistant\n")
+            ids = sp("<|im_start|>user\n") + cod(domanda) + sp("<|im_end|>\n<|im_start|>assistant\n")
             if "<think>" in self.id and not ragiona:
-                ids += sp("<think>\n\n</think>\n\n")  # ragionamento gia' chiuso: risposta diretta
+                ids += sp("<think>\n\n</think>\n\n")  # reasoning already closed: direct answer
             return ids
         if "<|start_header_id|>" in self.id:
-            # da Llama 3.1 (riconoscibile da <|eom_id|>) la chat si apre con questa intestazione di sistema
+            # from Llama 3.1 on (recognizable by <|eom_id|>) the chat opens with this system header
             sistema = ("<|start_header_id|>system<|end_header_id|>\n\nCutting Knowledge Date: December 2023\n\n<|eot_id|>"
                        if "<|eom_id|>" in self.id else "")
-            return (sp(f"<|begin_of_text|>{sistema}<|start_header_id|>user<|end_header_id|>\n\n") + tx(domanda)
+            return (sp(f"<|begin_of_text|>{sistema}<|start_header_id|>user<|end_header_id|>\n\n") + cod(domanda)
                     + sp("<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"))
         if "<start_of_turn>" in self.id:
-            return (sp("<bos><start_of_turn>user\n") + tx(domanda)
+            return (sp("<bos><start_of_turn>user\n") + cod(domanda)
                     + sp("<end_of_turn>\n<start_of_turn>model\n"))
-        if "<|start_of_role|>" in self.id:  # Granite 3: spazi e a capo come nel modello pubblicato su Ollama
+        if "<|start_of_role|>" in self.id:  # Granite 3: spaces and newlines as in the model published on Ollama
             return (sp("<|start_of_role|>system<|end_of_role|>\nKnowledge Cutoff Date: April 2024.\nYou are Granite, developed by IBM. You are a helpful AI assistant.<|end_of_text|>\n"
-                       "<|start_of_role|>user<|end_of_role|>") + tx(domanda)
+                       "<|start_of_role|>user<|end_of_role|>") + cod(domanda)
                     + sp("<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"))
         if "[INST]" in self.id:
-            return sp("<s>[INST]") + tx(domanda) + sp("[/INST]")
+            return sp("<s>[INST]") + cod(domanda) + sp("[/INST]")
         return self.libero(domanda + "\n")
 
     def libero(self, testo: str) -> list[int]:

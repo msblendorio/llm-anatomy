@@ -1,7 +1,7 @@
-"""Dialogo con Ollama via API: elenco modelli e generazione con logprobs.
+"""Talks to Ollama through its API: model list and generation with logprobs.
 
-Ollama restituisce al massimo i 20 token piu' probabili, con la probabilita' a temperatura 1,
-e niente di cio' che succede dentro il modello.
+Ollama returns at most the 20 most likely tokens, with their probability at temperature 1,
+and nothing of what happens inside the model.
 """
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ import json
 import os
 import urllib.error
 import urllib.request
+
+from . import tx
 
 
 def _base():
@@ -37,7 +39,7 @@ def chiama(percorso, corpo=None, timeout=300):
             msg = ""
         raise RuntimeError(f"Ollama: {msg or e}") from None
     except (urllib.error.URLError, OSError):
-        raise RuntimeError(f"Ollama non risponde su {BASE}. Aprilo e riprova.") from None
+        raise RuntimeError(tx(f"Ollama non risponde su {BASE}. Aprilo e riprova.", f"Ollama is not responding at {BASE}. Open it and try again.")) from None
 
 
 def leggi(percorso, corpo=None, timeout=300):
@@ -50,7 +52,7 @@ def _pezzo(v):
 
 
 def genera(modello, modo, domanda, risposta, conf, n):
-    """Restituisce per ogni token (testo, logprob, [(testo, logprob) dei primi 20])."""
+    """Yields for each token (text, logprob, [(text, logprob) of the top 20])."""
     opz = {"num_predict": n, "temperature": conf.get("temp", 1), "top_k": int(conf.get("top_k", 0)),
            "top_p": conf.get("top_p", 1), "min_p": conf.get("min_p", 0),
            "repeat_penalty": conf.get("rep", 1), "seed": int(conf.get("seed", 0))}

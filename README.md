@@ -1,86 +1,88 @@
 # LLM Anatomy
 
-**Come è fatto un modello, pezzo per pezzo.**
+**How a model is built, piece by piece.**
 
-Una web app locale che mostra l'architettura dei modelli che hai in [Ollama](https://ollama.com): lo schema a blocchi, l'attention, i layer e la scelta di ogni parola. I testi e i modelli restano sul tuo computer.
+A local web app that shows the architecture of the models you have in [Ollama](https://ollama.com): the block diagram, the attention, the layers and how each word is chosen. Texts and models stay on your computer. The interface is in English and Italian: switch with the button at the top right.
 
-![La scheda Architettura con qwen3:0.6b: a sinistra lo schema del modello, a destra l'interno dell'attention](img/architettura.png)
+![The Architecture tab with qwen3:0.6b: the model diagram on the left, the inside of the attention on the right](img/architettura.png)
 
-## Che cosa serve
+## What you need
 
-- macOS (sviluppata e provata qui; su Linux dovrebbe funzionare, ma non è stata provata)
-- Python 3.10 o successivo
+- macOS (developed and tested here; it should work on Linux, but has not been tested)
+- Python 3.10 or later
 - Ollama
 
-## 1. Installa Ollama e scarica un modello
+## 1. Install Ollama and download a model
 
-Scarica Ollama da [ollama.com/download](https://ollama.com/download) e aprilo. Poi, dal terminale:
+Download Ollama from [ollama.com/download](https://ollama.com/download) and open it. Then, from the terminal:
 
 ```bash
 ollama pull qwen3:0.6b
 ```
 
-È il modello consigliato per iniziare: piccolo, e l'app può mostrarne tutti i calcoli. Altri da provare:
+This is the recommended model to start with: it is small, and the app can show all of its computations. Others to try:
 
-| Modello | Dimensione | Che cosa ha di interessante |
+| Model | Size | What makes it interesting |
 |---|---|---|
-| `qwen3:0.6b` | 523 MB | Il transformer classico: il punto di partenza |
-| `gemma3:1b` | 815 MB | Alterna attention a finestra e completa |
-| `granite3.1-moe:1b` | 1,4 GB | A esperti (MoE): mostra quali esperti sceglie il router per ogni token |
-| `llama3.2:1b` | 1,3 GB | La famiglia Llama |
-| `qwen3-embedding:0.6b` | 639 MB | Embedding: trasforma un testo in un vettore |
-| `tev1:0.8b` | 1,5 GB | Decisionale: sceglie fra opzioni date |
+| `qwen3:0.6b` | 523 MB | The classic transformer: the starting point |
+| `gemma3:1b` | 815 MB | Alternates sliding-window and full attention |
+| `granite3.1-moe:1b` | 1.4 GB | Mixture of experts (MoE): shows which experts the router picks for each token |
+| `llama3.2:1b` | 1.3 GB | The Llama family |
+| `qwen3-embedding:0.6b` | 639 MB | Embedding: turns a text into a vector |
+| `tev1:0.8b` | 1.5 GB | Decision: chooses among given options |
 
-Comandi utili: `ollama list` elenca i modelli scaricati, `ollama rm nome` ne elimina uno. Il catalogo completo è su [ollama.com/library](https://ollama.com/library).
+Useful commands: `ollama list` lists the downloaded models, `ollama rm name` deletes one. The full catalog is at [ollama.com/library](https://ollama.com/library).
 
-## 2. Avvia l'app
+## 2. Start the app
 
-Scarica questo progetto (**Code → Download ZIP**, oppure `git clone`), apri il terminale nella sua cartella ed esegui:
+Download this project (**Code → Download ZIP**, or `git clone`), open the terminal in its folder and run:
 
 ```bash
 bash avvia.command
 ```
 
-Il primo avvio prepara l'ambiente e installa quattro librerie, quindi serve la connessione. Poi si apre la finestra dell'app; se non succede, vai su http://127.0.0.1:8420.
+The first start sets up the environment and installs four libraries, so it needs a connection. Then the app window opens; if it does not, go to http://127.0.0.1:8420.
 
-Dalla volta dopo basta un doppio clic su `avvia.command`. Per chiudere, premi `Ctrl+C` nel terminale.
+From then on, just double-click `avvia.command`. To quit, press `Ctrl+C` in the terminal.
 
-## 3. Scegli un modello
+## 3. Choose a model
 
-Il menu in alto a sinistra elenca tutti i modelli di Ollama e si aggiorna da solo quando ne scarichi uno nuovo. Il gruppo dice quanto puoi vedere:
+The menu at the top left lists all your Ollama models and updates by itself when you download a new one. The group tells you how much you can see:
 
-| Gruppo | Che cosa vedi |
+| Group | What you see |
 |---|---|
-| Calcoli interni visibili | Tutto, con i numeri veri: Q, K, V, ogni layer, ogni head. Llama, Qwen 2 e 3, Gemma 3, Granite a esperti, in formato GGUF |
-| Solo struttura e previsioni | L'architettura e i 20 token successivi più probabili |
-| Embedding e decisionali | L'architettura e una scheda per provarli |
+| Internal computations visible | Everything, with the real numbers: Q, K, V, every layer, every head. Llama, Qwen 2 and 3, Gemma 3, Granite MoE, in GGUF format |
+| Structure and predictions only | The architecture and the 20 most likely next tokens |
+| Embedding and decision | The architecture and a tab to try them out |
 
-Comincia dalla scheda **Architettura**, poi segui il percorso di un token nel menu a sinistra.
+Start from the **Architecture** tab, then follow a token's journey in the menu on the left.
 
-## Se qualcosa non va
+## Troubleshooting
 
-| Problema | Soluzione |
+| Problem | Solution |
 |---|---|
-| "Ollama non risponde" | Apri Ollama e riprova |
-| "La porta 8420 è occupata" | L'app è forse già aperta. Altrimenti: `PORTA=8421 bash avvia.command` |
-| Il modello è lento o la memoria non basta | Scegline uno più piccolo: con i calcoli interni servono circa 4 GB di RAM per miliardo di parametri |
-| La finestra è troppo grande o piccola | `FINESTRA=1200x800 bash avvia.command` (con Google Chrome) |
+| "Ollama is not responding" | Open Ollama and try again |
+| "Port 8420 is in use" | The app may already be open. Otherwise: `PORTA=8421 bash avvia.command` |
+| The model is slow or there is not enough memory | Choose a smaller one: with internal computations you need about 4 GB of RAM per billion parameters |
+| The window is too large or too small | `FINESTRA=1200x800 bash avvia.command` (with Google Chrome) |
 
-## Per chi vuole leggere il codice
+## Reading the code
 
-- `motore/trasformatore.py`: il transformer in NumPy. `Modello.avanti` è tutto il ciclo, `Modello.layer` un blocco.
-- `motore/struttura.py`: ricava l'architettura dai nomi e dalle forme dei tensori.
-- `server.py` e `web/`: il server locale e la pagina.
+- `motore/trasformatore.py`: the transformer in NumPy. `Modello.avanti` is the whole loop, `Modello.layer` one block.
+- `motore/struttura.py`: derives the architecture from the names and shapes of the tensors.
+- `server.py` and `web/`: the local server and the page. Every text is written in both languages, side by side: `tx(Italian, English)`.
+
+Names in the code are in Italian, comments in English.
 
 ```bash
 .venv/bin/python test/test_server.py
 .venv/bin/python test/test_struttura.py
-.venv/bin/python test/test_campionamento.py   # serve Node.js
-.venv/bin/python test/test_riferimento.py     # serve torch e transformers: confronta i calcoli con Hugging Face
+.venv/bin/python test/test_campionamento.py   # needs Node.js
+.venv/bin/python test/test_riferimento.py     # needs torch and transformers: compares the results with Hugging Face
 ```
 
-Le spiegazioni descrivono la tecnica indicata dai file del modello. Quando un passaggio è dedotto o un pezzo non viene riconosciuto, l'app lo segnala.
+The explanations describe the technique indicated by the model's files. When a step is inferred or a part is not recognized, the app says so.
 
-## Licenza
+## License
 
-[MIT](LICENSE). I modelli scaricati con Ollama hanno ciascuno la propria licenza.
+[MIT](LICENSE). Each model downloaded with Ollama has its own license.
