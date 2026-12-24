@@ -49,7 +49,7 @@ def _tensors(name):
     t, cfg = {}, {}
     for x in pieces(name):
         if x.get("name") == "config.json":
-            cfg = json.loads(file_of(x).read_text())
+            cfg = json.loads(file_of(x).read_text("utf-8"))
         if x.get("mediaType") != "application/vnd.ollama.image.tensor":
             continue
         with open(file_of(x), "rb") as f:

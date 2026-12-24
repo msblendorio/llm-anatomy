@@ -35,7 +35,7 @@ def pieces(name: str) -> list[dict]:
     elif len(parts) == 2:
         parts = ["registry.ollama.ai", *parts]
     try:
-        return json.loads(MODELS_DIR.joinpath("manifests", *parts, tag).read_text()).get("layers", [])
+        return json.loads(MODELS_DIR.joinpath("manifests", *parts, tag).read_text("utf-8")).get("layers", [])
     except (OSError, ValueError):
         return []
 

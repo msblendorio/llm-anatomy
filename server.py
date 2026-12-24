@@ -145,8 +145,7 @@ class Anatomy:
             raise ValueError(tx(f"Non trovo un file GGUF per {name}", f"Cannot find a GGUF file for {name}"))
         g = GGUF(p)
         m = Model(g)
-        ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-        if m.n_par * 4 > ram * .6 and m.keep:
+        if m.n_par * 4 > psutil.virtual_memory().total * .6 and m.keep:
             raise ValueError(tx(f"{name} occuperebbe {m.n_par * 4 / 1e9:.0f} GB di RAM in float32: scegli un modello piu' piccolo", f"{name} would take {m.n_par * 4 / 1e9:.0f} GB of RAM in float32: choose a smaller model"))
         self.unload()
         self.m, self.tk, self.name = m, Tokenizer(g.meta), name
@@ -708,10 +707,12 @@ def open_window(url):
 
 if __name__ == "__main__":
     ThreadingHTTPServer.daemon_threads = True
+    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"  # on Windows it would let two copies share the port
     try:
         s = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
-        sys.exit(f"Port {PORT} is in use: LLM Anatomy may already be open. Otherwise: PORT=8421 ./start.command")
+        retry = "set PORT=8421 && start.bat" if os.name == "nt" else "PORT=8421 ./start.command"
+        sys.exit(f"Port {PORT} is in use: LLM Anatomy may already be open. Otherwise: {retry}")
     print(f"LLM Anatomy at http://127.0.0.1:{PORT}  (Ctrl+C to quit)")
     if "--no-browser" not in sys.argv:
         threading.Timer(.6, open_window, [f"http://127.0.0.1:{PORT}"]).start()

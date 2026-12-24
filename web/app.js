@@ -31,7 +31,7 @@ async function api(route, body) {
   let r;
   try {
     r = await fetch('/api/' + route, body === undefined ? { headers: { 'X-Lang': LANG } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lang': LANG }, body: JSON.stringify(body) });
-  } catch { throw new Error(tx('Il server di LLM Anatomy non risponde: riavvia start.command.', 'The LLM Anatomy server is not responding: restart start.command.')); }
+  } catch { throw new Error(tx('Il server di LLM Anatomy non risponde: chiudilo e riavvialo.', 'The LLM Anatomy server is not responding: close it and start it again.')); }
   const d = await r.json();
   if (d.error) throw new Error(d.error);
   return d;

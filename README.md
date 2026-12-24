@@ -8,7 +8,7 @@ A local web app that shows the architecture of the models you have in [Ollama](h
 
 ## What you need
 
-- macOS (developed and tested here; it should work on Linux, but has not been tested)
+- macOS, Windows or Linux
 - Python 3.10 or later
 - Ollama
 
@@ -41,15 +41,14 @@ Useful commands: `ollama list` lists the downloaded models, `ollama rm name` del
 
 ## 2. Start the app
 
-Download this project (**Code → Download ZIP**, or `git clone`), open the terminal in its folder and run:
+Download this project (**Code → Download ZIP**, or `git clone`), then start it from its folder:
 
-```bash
-bash start.command
-```
+- **macOS and Linux**: in the terminal, `bash start.command`
+- **Windows**: double-click `start.bat`
 
 The first start sets up the environment and installs four libraries, so it needs a connection. Then the app window opens; if it does not, go to http://127.0.0.1:8420.
 
-From then on, just double-click `start.command`. To quit, press `Ctrl+C` in the terminal.
+From then on, on macOS too a double-click on `start.command` is enough. To quit, press `Ctrl+C` in the terminal.
 
 ## 3. Choose a model
 
@@ -69,9 +68,10 @@ Start from the **Architecture** tab, then follow a token's journey in the menu o
 |---|---|
 | "Ollama is not responding" | Open Ollama: at startup the page then moves on by itself, otherwise try again |
 | `http: no Location header in response` while downloading from Hugging Face | An error between Ollama and that repository: try the same model from another one |
-| "Port 8420 is in use" | The app may already be open. Otherwise: `PORT=8421 bash start.command` |
+| On Linux, "the weights are not in a GGUF file" for every model | Ollama runs as a service and keeps its models elsewhere: `OLLAMA_MODELS=/usr/share/ollama/.ollama/models bash start.command` |
+| "Port 8420 is in use" | The app may already be open. Otherwise: `PORT=8421 bash start.command`; on Windows, in the Command Prompt: `set PORT=8421 && start.bat` |
 | The model is slow or there is not enough memory | Choose a smaller one: with internal computations you need about 4 GB of RAM per billion parameters |
-| The window is too large or too small | `WINDOW=1200x800 bash start.command` (with Google Chrome) |
+| The window is too large or too small | `WINDOW=1200x800 bash start.command` (macOS with Google Chrome) |
 
 ## Reading the code
 
@@ -85,6 +85,8 @@ Start from the **Architecture** tab, then follow a token's journey in the menu o
 .venv/bin/python test/test_sampling.py    # needs Node.js
 .venv/bin/python test/test_reference.py   # needs torch and transformers: compares the results with Hugging Face
 ```
+
+On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
 
 The explanations describe the technique indicated by the model's files. When a step is inferred or a part is not recognized, the app says so.
 
